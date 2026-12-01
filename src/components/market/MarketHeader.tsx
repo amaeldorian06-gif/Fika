@@ -89,7 +89,7 @@ export function MarketHeader() {
   const productRequestActive = path === '/demande-produit';
 
   return (
-    <header ref={headerRef} className="glass-surface sticky top-0 z-50 border-b border-brand-border/80">
+    <header ref={headerRef} className="market-glass-nav sticky top-0 z-50 border-b border-brand-border/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 py-3">
           <Link
@@ -126,7 +126,7 @@ export function MarketHeader() {
                 aria-expanded={suggestionsOpen && query.trim().length >= 2}
                 aria-controls="market-search-suggestions"
                 autoComplete="off"
-                className="glass-surface w-full h-11 rounded-full pl-11 pr-12 text-sm font-medium placeholder:text-brand-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:border-brand-accent"
+                className="market-glass-control w-full h-11 rounded-full pl-11 pr-12 text-sm font-medium placeholder:text-brand-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:border-brand-accent"
               />
               <button
                 type="submit"
@@ -139,7 +139,7 @@ export function MarketHeader() {
             </form>
 
             {suggestionsOpen && query.trim().length >= 2 && (
-              <div id="market-search-suggestions" role="region" aria-live="polite" aria-label="Suggestions de produits" className="absolute left-0 right-0 top-[calc(100%+0.55rem)] z-[60] max-h-[min(65vh,420px)] overflow-y-auto rounded-2xl border border-brand-border bg-white shadow-2xl">
+              <div id="market-search-suggestions" role="region" aria-live="polite" aria-label="Suggestions de produits" className="market-glass-panel absolute left-0 right-0 top-[calc(100%+0.55rem)] z-[60] max-h-[min(65vh,420px)] overflow-y-auto rounded-2xl shadow-2xl">
                 {suggestions.length > 0 ? (
                   <>
                     {suggestions.map((product) => (
@@ -233,7 +233,7 @@ export function MarketHeader() {
       </nav>
 
       {categoryMenuOpen && (
-        <div id="market-category-menu" className="absolute left-0 right-0 top-full z-[55] border-b border-brand-border bg-white shadow-xl">
+        <div id="market-category-menu" className="market-glass-panel absolute left-0 right-0 top-full z-[55] border-b border-brand-border shadow-xl">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <div className="flex items-center justify-between gap-4 mb-4">
               <div>
