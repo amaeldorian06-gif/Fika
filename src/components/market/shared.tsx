@@ -129,7 +129,7 @@ export function ProductCard({ product }: { product: MarketProductPublic }) {
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsHovered(true)}
       onBlur={() => setIsHovered(false)}
-      className="glass-surface group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl shadow-[0_5px_20px_-16px_rgba(20,20,20,0.25)] transition-all duration-300 hover:-translate-y-1 hover:border-brand-border-dark hover:shadow-[0_18px_36px_-22px_rgba(20,20,20,0.36)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+      className="market-glass-card group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl shadow-[0_5px_20px_-16px_rgba(20,20,20,0.25)] transition-all duration-300 hover:-translate-y-1 hover:border-brand-border-dark hover:shadow-[0_18px_36px_-22px_rgba(20,20,20,0.36)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
     >
       <div className="relative aspect-square overflow-hidden rounded-t-2xl bg-[#F3F1EE]">
         {availableImages.length > 0 ? availableImages.map((src, index) => (

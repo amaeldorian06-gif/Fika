@@ -57,7 +57,7 @@ export function MarketHomePage() {
     <div className="min-h-screen bg-[#FCFBF9]">
       <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
         {/* Grande entrée éditoriale : image réelle du catalogue, jamais de visuel inventé. */}
-        <section className="relative overflow-hidden rounded-[1.75rem] border border-[#E8E0D6] bg-[#F0E9DF] shadow-[0_24px_70px_-50px_rgba(38,30,22,0.48)]">
+        <section className="market-glass-panel relative overflow-hidden rounded-[1.75rem] shadow-[0_24px_70px_-50px_rgba(38,30,22,0.48)]">
           <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/45 blur-3xl" aria-hidden="true" />
           <div className="relative grid lg:grid-cols-[0.9fr_1.1fr]">
             <div className="flex flex-col justify-center px-6 py-9 sm:px-10 sm:py-12 lg:px-12 lg:py-14">
@@ -140,7 +140,7 @@ export function MarketHomePage() {
                     ? <img src={category.imageUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
                     : <div className="absolute inset-0 flex items-center justify-center"><Store className="h-10 w-10 text-brand-accent/65" aria-hidden="true" /></div>}
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/5 to-transparent" />
-                  <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4">
+                  <div className="market-glass-label absolute inset-x-3 bottom-3 rounded-xl p-3 sm:inset-x-4 sm:bottom-4 sm:p-4">
                     <h3 className="font-heading text-sm font-extrabold text-white sm:text-base">{category.name}</h3>
                     <p className="mt-1 text-[10px] font-semibold text-white/75">{category.count} produit{category.count > 1 ? 's' : ''}</p>
                   </div>

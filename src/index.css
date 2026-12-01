@@ -49,6 +49,65 @@
     border-color: rgba(180, 74, 20, 0.32);
     box-shadow: 0 18px 42px -26px rgba(25, 24, 23, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 0 0 2px rgba(180, 74, 20, 0.09);
   }
+  /* Fika Market — Liquid Glass renforcé, teinté cacao / ivoire.
+     Ces classes restent propres à Market : Fika Services conserve son rendu actuel. */
+  .market-glass-panel {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.78), rgba(247, 242, 235, 0.58) 56%, rgba(220, 198, 174, 0.34));
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow: 0 24px 64px -38px rgba(41, 26, 21, 0.32), 0 6px 18px -12px rgba(41, 26, 21, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 rgba(163, 109, 73, 0.12);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+  }
+  .market-glass-nav {
+    background: linear-gradient(115deg, rgba(255, 255, 255, 0.88), rgba(247, 242, 235, 0.78) 58%, rgba(220, 198, 174, 0.52));
+    border-color: rgba(255, 255, 255, 0.82);
+    box-shadow: 0 18px 48px -32px rgba(41, 26, 21, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 -1px 0 rgba(163, 109, 73, 0.16);
+    -webkit-backdrop-filter: blur(32px) saturate(190%);
+    backdrop-filter: blur(32px) saturate(190%);
+  }
+  .market-glass-control {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(247, 242, 235, 0.52));
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    box-shadow: 0 8px 22px -18px rgba(41, 26, 21, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    backdrop-filter: blur(18px) saturate(170%);
+    transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+  }
+  .market-glass-control:focus,
+  .market-glass-control:focus-visible {
+    border-color: rgba(163, 109, 73, 0.58);
+    box-shadow: 0 0 0 3px rgba(163, 109, 73, 0.14), 0 10px 26px -18px rgba(41, 26, 21, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    outline: none;
+  }
+  .market-glass-card {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(247, 242, 235, 0.66));
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    box-shadow: 0 12px 34px -26px rgba(41, 26, 21, 0.32), 0 2px 8px -5px rgba(41, 26, 21, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    backdrop-filter: blur(20px) saturate(165%);
+  }
+  .market-glass-card:hover {
+    border-color: rgba(255, 255, 255, 0.98);
+    box-shadow: 0 22px 48px -28px rgba(41, 26, 21, 0.38), 0 5px 14px -9px rgba(41, 26, 21, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  }
+  .market-glass-label {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.20), rgba(247, 242, 235, 0.12));
+    border: 1px solid rgba(255, 255, 255, 0.36);
+    box-shadow: 0 8px 26px -18px rgba(18, 12, 9, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    -webkit-backdrop-filter: blur(20px) saturate(155%);
+    backdrop-filter: blur(20px) saturate(155%);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    .market-glass-panel, .market-glass-nav, .market-glass-control, .market-glass-card, .market-glass-label { background: rgba(247, 242, 235, 0.97); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .market-glass-panel, .market-glass-nav, .market-glass-control, .market-glass-card, .market-glass-label {
+      background: rgba(247, 242, 235, 0.98);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
   @supports not (backdrop-filter: blur(1px)) {
     .glass-surface { background: rgba(255, 255, 255, 0.96); }
   }

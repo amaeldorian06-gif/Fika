@@ -130,14 +130,14 @@ export function MarketProductPage({ slug }: { slug: string }) {
           </div>
 
           {/* Informations et achat */}
-          <div className="rounded-3xl border border-brand-border bg-white p-5 shadow-[0_14px_50px_-36px_rgba(25,24,23,0.35)] sm:p-7">
+          <div className="market-glass-panel rounded-3xl p-5 shadow-[0_14px_50px_-36px_rgba(25,24,23,0.35)] sm:p-7">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-brand-accent">
               {product.category.name}{product.subcategory ? " · " + product.subcategory.name : ""}{product.brand ? " · " + product.brand : ""}
             </p>
             <h1 className="mt-3 font-heading text-2xl font-extrabold leading-tight tracking-tight text-slate-950 sm:text-3xl">{product.name}</h1>
             {product.shortDescription && <p className="mt-3 text-sm leading-relaxed text-slate-600">{product.shortDescription}</p>}
 
-            <div className="mt-6 rounded-2xl bg-[#F8F6F3] p-4 sm:p-5">
+            <div className="market-glass-panel mt-6 rounded-2xl p-4 sm:p-5">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Prix affiché</p>
               <p className="mt-1 text-3xl font-extrabold tracking-tight text-brand-accent">{formatPrice(product.priceSale)}</p>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-500">Le prix définitif et les frais de livraison sont confirmés avant tout paiement.</p>
@@ -193,7 +193,7 @@ export function MarketProductPage({ slug }: { slug: string }) {
             )}
 
             {orderable && (
-              <div className="mt-6 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3">
+              <div className="market-glass-control mt-6 flex items-center justify-between rounded-2xl border border-slate-200 px-4 py-3">
                 <span className="text-sm font-bold text-slate-700" id="qty-label">Quantité</span>
                 <div className="flex items-center rounded-full border border-slate-200 bg-slate-50" aria-labelledby="qty-label">
                   <button type="button" aria-label="Réduire la quantité" onClick={() => setQuantity((q) => Math.max(1, q - 1))} className="flex h-10 w-10 items-center justify-center rounded-l-full hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"><Minus className="h-4 w-4" /></button>
