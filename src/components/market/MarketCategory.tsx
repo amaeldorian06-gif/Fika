@@ -70,7 +70,7 @@ export function MarketCategoryPage({ slug }: { slug: string }) {
       <label className="flex flex-col gap-1 text-xs font-semibold text-brand-text-muted">
         Marque
         <select aria-label="Filtrer par marque" value={filters.brand} onChange={(e) => setFilter('brand', e.target.value)} disabled={brands.length === 0}
-          className="rounded-xl border border-brand-border bg-white px-3 py-2 text-sm text-brand-text font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent disabled:opacity-50">
+          className="market-glass-control rounded-xl border border-brand-border bg-white/50 px-3 py-2 text-sm text-brand-text font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent disabled:opacity-50">
           <option value="">Toutes</option>
           {brands.map((b) => <option key={b} value={b}>{b}</option>)}
         </select>
@@ -130,7 +130,7 @@ export function MarketCategoryPage({ slug }: { slug: string }) {
           )}
 
           {/* Filtres contextuels (desktop) — options dérivées des produits réels */}
-          <div className="hidden sm:flex items-end gap-4 mt-2">
+          <div className="market-glass-panel hidden sm:flex items-end gap-4 mt-2 rounded-2xl p-4">
             {filterControls}
           </div>
 
@@ -143,11 +143,11 @@ export function MarketCategoryPage({ slug }: { slug: string }) {
               <label className="hidden sm:block">
                 <span className="sr-only">Trier</span>
                 <select aria-label="Trier les produits" value={sort} onChange={(e) => setSort(e.target.value as MarketSort)}
-                  className="h-10 rounded-full border border-brand-border bg-white px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent">
+                  className="market-glass-control h-10 rounded-full border border-brand-border px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent">
                   {(Object.keys(SORT_LABELS) as MarketSort[]).map((s) => <option key={s} value={s}>{SORT_LABELS[s]}</option>)}
                 </select>
               </label>
-              <button type="button" onClick={() => setPanelOpen(true)} className="sm:hidden inline-flex items-center gap-2 h-10 px-4 rounded-full border border-brand-border bg-white text-sm font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" aria-expanded={panelOpen}>
+              <button type="button" onClick={() => setPanelOpen(true)} className="market-glass-control sm:hidden inline-flex items-center gap-2 h-10 px-4 rounded-full border border-brand-border text-sm font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" aria-expanded={panelOpen}>
                 <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
                 Filtrer{entries.length > 0 ? ` (${entries.length})` : ''}
               </button>
@@ -181,7 +181,7 @@ export function MarketCategoryPage({ slug }: { slug: string }) {
       {panelOpen && (
         <div className="sm:hidden fixed inset-0 z-50 flex items-end" role="dialog" aria-modal="true" aria-label="Filtres">
           <button type="button" className="absolute inset-0 bg-black/40 cursor-default" aria-label="Fermer les filtres" onClick={() => setPanelOpen(false)} />
-          <div className="relative w-full bg-white rounded-t-3xl p-5 pb-8 space-y-4 max-h-[85vh] overflow-y-auto">
+          <div className="market-glass-panel relative w-full rounded-t-3xl p-5 pb-8 space-y-4 max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="font-heading font-bold text-lg">Filtrer</h2>
               <button type="button" onClick={() => setPanelOpen(false)} aria-label="Fermer" className="p-2 rounded-full hover:bg-brand-bg cursor-pointer"><X className="w-5 h-5" /></button>
