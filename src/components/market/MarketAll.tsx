@@ -100,7 +100,7 @@ export function MarketAllPage() {
       <label className="flex flex-col gap-1 text-xs font-semibold text-brand-text-muted">
         Catégorie
         <select aria-label="Filtrer par catégorie" value={filters.category} onChange={(e) => setFilter('category', e.target.value)}
-          className="rounded-xl border border-brand-border bg-white px-3 py-2 text-sm text-brand-text font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent">
+          className="market-glass-control rounded-xl border border-brand-border bg-white/50 px-3 py-2 text-sm text-brand-text font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent">
           <option value="">Toutes</option>
           {(data?.categories ?? []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </select>
@@ -155,7 +155,7 @@ export function MarketAllPage() {
             <div className="relative flex-1">
               <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-brand-text-muted pointer-events-none" aria-hidden="true" />
               <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher : nom, référence, marque…" aria-label="Rechercher un produit"
-                className="w-full h-11 rounded-full border border-brand-border bg-white pl-11 pr-10 text-sm font-medium placeholder:text-brand-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" />
+                className="market-glass-control w-full h-11 rounded-full border border-brand-border pl-11 pr-10 text-sm font-medium placeholder:text-brand-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" />
               {q && (
                 <button type="button" onClick={() => setQ('')} aria-label="Effacer la recherche" title="Effacer"
                   className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full text-brand-text-muted hover:bg-brand-bg hover:text-brand-text cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent">
@@ -166,18 +166,18 @@ export function MarketAllPage() {
             <label className="sm:hidden">
               <span className="sr-only">Trier</span>
               <select aria-label="Trier les produits" value={sort} onChange={(e) => setSort(e.target.value as MarketSort)}
-                className="w-full h-11 rounded-full border border-brand-border bg-white px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent">
+                className="market-glass-control w-full h-11 rounded-full border border-brand-border px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent">
                 {(Object.keys(SORT_LABELS) as MarketSort[]).map((s) => <option key={s} value={s}>{SORT_LABELS[s]}</option>)}
               </select>
             </label>
-            <button type="button" onClick={() => setPanelOpen(true)} className="sm:hidden inline-flex items-center justify-center gap-2 h-11 rounded-full border border-brand-border bg-white px-4 text-sm font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" aria-expanded={panelOpen}>
+            <button type="button" onClick={() => setPanelOpen(true)} className="market-glass-control sm:hidden inline-flex items-center justify-center gap-2 h-11 rounded-full border border-brand-border px-4 text-sm font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" aria-expanded={panelOpen}>
               <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
               Filtrer{activeCount > 0 ? ` (${activeCount})` : ''}
             </button>
           </div>
 
           {/* Filtres en ligne (desktop) + tri */}
-          <div className="hidden sm:flex items-end gap-4 mt-4">
+          <div className="market-glass-panel hidden sm:flex items-end gap-4 mt-4 rounded-2xl p-4">
             {filterControls}
             <label className="flex flex-col gap-1 text-xs font-semibold text-brand-text-muted ml-auto">
               Trier par
@@ -251,7 +251,7 @@ export function MarketAllPage() {
       {panelOpen && (
         <div className="sm:hidden fixed inset-0 z-50 flex items-end" role="dialog" aria-modal="true" aria-label="Filtres">
           <button type="button" className="absolute inset-0 bg-black/40 cursor-default" aria-label="Fermer les filtres" onClick={() => setPanelOpen(false)} />
-          <div className="relative w-full bg-white rounded-t-3xl p-5 pb-8 space-y-4 max-h-[85vh] overflow-y-auto">
+          <div className="market-glass-panel relative w-full rounded-t-3xl p-5 pb-8 space-y-4 max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="font-heading font-bold text-lg">Filtrer</h2>
               <button type="button" onClick={() => setPanelOpen(false)} aria-label="Fermer" className="p-2 rounded-full hover:bg-brand-bg cursor-pointer"><X className="w-5 h-5" /></button>
