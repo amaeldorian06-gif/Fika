@@ -800,6 +800,13 @@ function ChatGPTProductInbox({ categories, products, onImported, onEdit }: {
                   </span>
                 </div>
                 <p className="mt-3 text-sm font-semibold text-slate-800">{draft.shortDescription}</p>
+                {draft.suggestedPrice != null && (
+                  <div className="mt-3 inline-flex flex-col rounded-xl border border-brand-border bg-white px-3 py-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-text-muted">Prix conseillé indicatif</span>
+                    <span className="text-base font-extrabold text-brand-accent">{formatPriceFCFA(draft.suggestedPrice)}</span>
+                    <span className="text-[10px] text-brand-text-muted">À confirmer avant toute mise en vente</span>
+                  </div>
+                )}
                 <p className="mt-2 line-clamp-3 whitespace-pre-line text-xs leading-5 text-slate-600">{draft.description}</p>
 
                 {draft.specs.length > 0 && (
@@ -858,7 +865,7 @@ function ChatGPTProductInbox({ categories, products, onImported, onEdit }: {
           })}
         </div>
       )}
-      <p className="text-[10px] leading-4 text-brand-text-muted">Les prix restent à fixer dans l’administration. Une fiche importée conserve le statut « Brouillon / masqué » jusqu’à une action humaine explicite.</p>
+      <p className="text-[10px] leading-4 text-brand-text-muted">Le prix conseillé est un simple repère : il n’est jamais appliqué automatiquement. Le prix de vente et les coûts restent à zéro après import. Une fiche conserve le statut « Brouillon / masqué » jusqu’à une action humaine explicite.</p>
     </section>
   );
 }
