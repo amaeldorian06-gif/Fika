@@ -33,6 +33,7 @@ import { handleAddCost, handleBuildQuote, handleCreateQuote, handleUpdateStatus 
 import { handleConvertLead, handleUpdateLeadStatus } from './routes/admin-leads';
 import { handleAssignExpert, handlePublishPortfolio, handleRecordAssignmentResponse, handleUpdateTask, handleUpsertDelivery } from './routes/admin-execution';
 import { buildExport, isExportDataset } from './routes/admin-export';
+import { importChatGptMarketDraft, listChatGptMarketDrafts } from './routes/admin-market-drafts';
 
 function send(res: Response, result: { status: number; body: unknown; cookie?: string }) {
   if (result.cookie) res.setHeader('Set-Cookie', result.cookie);
@@ -162,6 +163,8 @@ export function createApp() {
 
   // ----- Fika Market (admin, session requise) -----
   app.get('/api/admin/market/overview', async (_req, res) => res.json(await getMarketOverview()));
+  app.get('/api/admin/market/product-drafts', async (_req, res) => send(res, await listChatGptMarketDrafts()));
+  app.post('/api/admin/market/product-drafts/import', async (req, res) => send(res, await importChatGptMarketDraft(req.body)));
   app.get('/api/admin/market/products', async (_req, res) => res.json(await listMarketProducts()));
   app.get('/api/admin/market/categories', async (_req, res) => res.json(await prisma.marketCategory.findMany({ orderBy: { position: 'asc' } })));
   app.get('/api/admin/market/suppliers', async (_req, res) => res.json(await listMarketSuppliers()));

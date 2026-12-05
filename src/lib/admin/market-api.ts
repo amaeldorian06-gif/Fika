@@ -28,6 +28,36 @@ export interface MarketProductDto {
   delayLabel: string | null; images: string[]; specs: { label: string; value: string }[];
 }
 
+export interface MarketChatGptProductDraftDto {
+  id: string;
+  reference: string;
+  name: string;
+  categorySlug: string;
+  subcategorySlug?: string | null;
+  shortDescription: string;
+  description: string;
+  brand?: string | null;
+  tags: string[];
+  specs: { label: string; value: string }[];
+  images: string[];
+  sourcingType?: 'LOCAL' | 'NATIONAL' | 'IMPORT' | 'PARTNER' | null;
+  availability: 'PREORDER' | 'UNAVAILABLE';
+  delayLabel?: string | null;
+  sources: { label: string; url: string; supports: string }[];
+  missingInfo: string[];
+  createdAt: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  subcategoryId: string | null;
+  subcategoryName: string | null;
+  existingProductId: string | null;
+}
+
+export interface MarketChatGptProductInboxDto {
+  updatedAt: string;
+  drafts: MarketChatGptProductDraftDto[];
+}
+
 export type MarketCollectionRule = 'MANUAL' | 'NEW_ARRIVALS' | 'PRICE_BELOW';
 
 export interface MarketCollectionItemDto {
@@ -104,6 +134,16 @@ export async function fetchMarketCatalogAdmin(): Promise<MarketCatalogAdminDto> 
     getJson<MarketProductDto[]>('/api/admin/market/products'),
   ]);
   return { categories, suppliers, products };
+}
+
+export async function fetchMarketProductDrafts(): Promise<MarketChatGptProductInboxDto> {
+  return await getJson<MarketChatGptProductInboxDto>('/api/admin/market/product-drafts');
+}
+
+export async function importMarketProductDraft(draftId: string, categoryId?: string): Promise<{
+  ok: true; imported?: boolean; alreadyImported?: boolean; productId: string; reference: string;
+}> {
+  return await postJson('/api/admin/market/product-drafts/import', { draftId, categoryId });
 }
 
 export async function fetchMarketOrders(params: { status?: string; q?: string } = {}): Promise<MarketOrderSummaryDto[]> {
