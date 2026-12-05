@@ -1133,9 +1133,9 @@ export function AdminMarketCatalog() {
                             </div>
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 font-extrabold text-slate-800">{formatPriceFCFA(p.priceSale)}</td>
+                        <td className="whitespace-nowrap px-4 py-3 font-extrabold text-slate-800">{p.priceSale > 0 ? formatPriceFCFA(p.priceSale) : 'À fixer'}</td>
                         <td className="whitespace-nowrap px-4 py-3">
-                          <span className={p.estimatedMargin > 0 ? 'font-bold text-emerald-700' : 'font-bold text-red-700'}>{formatPriceFCFA(p.estimatedMargin)}</span>
+                          <span className={p.estimatedMargin > 0 ? 'font-bold text-emerald-700' : 'font-bold text-red-700'}>{p.priceSale > 0 && p.estimatedLandedCost > 0 ? formatPriceFCFA(p.estimatedMargin) : 'À calculer'}</span>
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600">{AVAILABILITY_LABELS[p.availability]}</td>
                         <td className="px-4 py-3">
