@@ -73,7 +73,7 @@ export function MarketHomePage() {
               </p>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                 <Button asChild size="lg" className="rounded-full shadow-sm">
-                  <Link to="/boutique/tous">Explorer les produits <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
+                  <Link to="/boutique#market-interests">Voir les catégories <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
                 </Button>
                 <Button asChild size="lg" variant="outline" className="rounded-full border-[#CFC4B7] bg-white/60">
                   <Link to="/demande-produit">Demander un produit</Link>
@@ -98,10 +98,10 @@ export function MarketHomePage() {
                   {heroProducts[1] && <HeroProductTile product={heroProducts[1]} />}
                   {heroProducts[2] && <HeroProductTile product={heroProducts[2]} />}
                   {!heroProducts[2] && (
-                    <Link to="/boutique/tous" className="flex h-full min-h-[132px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#CFC4B7] bg-white/45 p-4 text-center hover:bg-white/70">
+                    <Link to="/boutique#market-interests" className="flex h-full min-h-[132px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#CFC4B7] bg-white/45 p-4 text-center hover:bg-white/70">
                       <Store className="h-7 w-7 text-brand-accent" aria-hidden="true" />
-                      <span className="mt-2 text-xs font-bold text-slate-700">Explorer le catalogue</span>
-                      <span className="mt-1 text-[10px] text-slate-500">Voir les autres produits</span>
+                      <span className="mt-2 text-xs font-bold text-slate-700">Découvrir les catégories</span>
+                      <span className="mt-1 text-[10px] text-slate-500">Parcourir les univers</span>
                     </Link>
                   )}
                 </div>
