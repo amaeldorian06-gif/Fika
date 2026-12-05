@@ -3,6 +3,42 @@ import { prisma } from '../../src/lib/prisma';
 
 type RouteResult = { status: number; body: Record<string, unknown> };
 
+function parseJsonObject(text: string): unknown | null {
+  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '');
+  try {
+    return JSON.parse(cleaned) as unknown;
+  } catch {
+    // Certains modèles ajoutent une courte phrase avant ou après l'objet JSON.
+    const start = cleaned.indexOf('{');
+    if (start < 0) return null;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let index = start; index < cleaned.length; index += 1) {
+      const char = cleaned[index];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (char === '\\') escaped = true;
+        else if (char === '"') inString = false;
+        continue;
+      }
+      if (char === '"') inString = true;
+      else if (char === '{') depth += 1;
+      else if (char === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          try {
+            return JSON.parse(cleaned.slice(start, index + 1)) as unknown;
+          } catch {
+            return null;
+          }
+        }
+      }
+    }
+    return null;
+  }
+}
+
 const fail = (status: number, message: string): RouteResult => ({
   status,
   body: { ok: false, message },
@@ -23,9 +59,9 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
   const parsed = assistInput.safeParse(body);
   if (!parsed.success) return fail(400, parsed.error.issues[0]?.message ?? 'Informations insuffisantes.');
 
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = process.env.OLLAMA_API_KEY;
   if (!apiKey) {
-    return fail(503, 'Assistant IA non activé : la variable OPENAI_API_KEY doit être configurée côté serveur.');
+    return fail(503, 'Assistant IA non activé : la variable secrète OLLAMA_API_KEY doit être configurée côté serveur.');
   }
 
   const categories = await prisma.marketCategory.findMany({
@@ -89,7 +125,10 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
     'Choisis categoryId uniquement parmi les identifiants de catégories principales fournis. Si aucun choix n’est défendable, retourne une chaîne vide.',
     'Génère des textes commerciaux concis mais factuels, uniquement à partir des éléments connus. Si le produit lui-même n’est pas identifiable, laisse name, shortDescription et description vides.',
     'Pour availability, utilise PREORDER par défaut lorsque la source ne confirme pas explicitement un stock local Fika.',
-    'Retourne uniquement le résultat correspondant au schéma JSON.',
+    'Retourne uniquement un objet JSON valide, sans Markdown, sans commentaire et sans texte avant ou après l’objet.', 
+    'Respecte exactement le schéma JSON fourni ci-dessous. Chaque propriété obligatoire doit être présente ; utilise null ou une chaîne vide lorsque le fait est inconnu.',
+    'Schéma JSON obligatoire :',
+    JSON.stringify(schema),
   ].join('\n');
 
   const userPrompt = [
@@ -103,7 +142,7 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25000);
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
+    const response = await fetch('https://ollama.com/v1/responses', {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -111,28 +150,20 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
-        store: false,
+        model: process.env.OLLAMA_MODEL || 'gemma4:31b',
+        temperature: 0,
         max_output_tokens: 1400,
-        input: [
-          { role: 'system', content: [{ type: 'input_text', text: systemPrompt }] },
-          { role: 'user', content: [{ type: 'input_text', text: userPrompt }] },
-        ],
-        text: {
-          format: {
-            type: 'json_schema',
-            name: 'fika_market_product_draft',
-            strict: true,
-            schema,
-          },
-        },
+        instructions: systemPrompt,
+        input: userPrompt,
       }),
     });
 
     if (!response.ok) {
       return fail(502, response.status === 429
-        ? 'Limite temporaire de l’assistant IA atteinte. Réessayez plus tard.'
-        : 'Le service IA n’a pas pu analyser cette source. Vérifiez sa configuration puis réessayez.');
+        ? 'Limite temporaire ou crédits Ollama épuisés. Vérifiez votre consommation puis réessayez.'
+        : response.status === 401 || response.status === 403
+          ? 'Authentification Ollama refusée. Vérifiez la variable secrète OLLAMA_API_KEY.'
+          : 'Ollama n’a pas pu analyser cette source. Vérifiez le modèle et la configuration puis réessayez.');
     }
 
     const payload = await response.json() as {
@@ -143,8 +174,8 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
       ?? payload.output?.flatMap((item) => item.content ?? []).find((part) => part.type === 'output_text')?.text;
     if (!outputText) return fail(502, 'L’assistant n’a pas retourné de fiche exploitable.');
 
-    let raw: unknown;
-    try { raw = JSON.parse(outputText); } catch { return fail(502, 'La réponse de l’assistant est illisible. Réessayez.'); }
+    const raw = parseJsonObject(outputText);
+    if (!raw) return fail(502, 'La réponse de l’assistant ne contient pas un objet JSON exploitable. Réessayez.');
 
     const outputSchema = z.object({
       name: z.string().max(120),
