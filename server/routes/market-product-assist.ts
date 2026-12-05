@@ -45,7 +45,7 @@ const fail = (status: number, message: string): RouteResult => ({
 });
 
 function normalizeSourceText(value: string): string {
-  return value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('fr').replace(/\\s+/g, ' ').trim();
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr').replace(/\s+/g, ' ').trim();
 }
 
 function sourceContains(source: string, candidate: string | null): boolean {
@@ -55,10 +55,10 @@ function sourceContains(source: string, candidate: string | null): boolean {
 type PriceField = 'supplierPrice' | 'transportCost' | 'otherImportCosts' | 'priceSale';
 
 const PRICE_LABELS: Record<PriceField, RegExp> = {
-  supplierPrice: /\\b(?:prix|co[uû]t)\\s*(?:du\\s*)?(?:fournisseur|d['’ ]?achat)\\b|\\b(?:supplier|vendor)\\s*(?:price|cost)\\b|\\bwholesale\\s*price\\b/iu,
-  transportCost: /\\b(?:transport|exp[eé]dition|livraison|shipping|freight|logistique)\\b/iu,
-  otherImportCosts: /\\b(?:douane|taxe|droits?\\s+d['’ ]?importation|frais?\\s+d['’ ]?importation|frais?\\s+(?:annexes|suppl[eé]mentaires)|customs|import\\s+dut(?:y|ies)|other\\s+fees)\\b/iu,
-  priceSale: /\\b(?:prix\\s+(?:de\\s+vente|public|d[eé]tail)|tarif\\s+(?:public|client)|retail\\s+price|selling\\s+price|sale\\s+price)\\b/iu,
+  supplierPrice: /\b(?:prix|co[uû]t)\s*(?:du\s*)?(?:fournisseur|d['’ ]?achat)\b|\b(?:supplier|vendor)\s*(?:price|cost)\b|\bwholesale\s*price\b/iu,
+  transportCost: /\b(?:transport|exp[eé]dition|livraison|shipping|freight|logistique)\b/iu,
+  otherImportCosts: /\b(?:douane|taxe|droits?\s+d['’ ]?importation|frais?\s+d['’ ]?importation|frais?\s+(?:annexes|suppl[eé]mentaires)|customs|import\s+dut(?:y|ies)|other\s+fees)\b/iu,
+  priceSale: /\b(?:prix\s+(?:de\s+vente|public|d[eé]tail)|tarif\s+(?:public|client)|retail\s+price|selling\s+price|sale\s+price)\b/iu,
 };
 
 /**
@@ -67,14 +67,14 @@ const PRICE_LABELS: Record<PriceField, RegExp> = {
  * ne sont pas converties implicitement : le modèle de données stocke des FCFA.
  */
 function hasLabeledXafAmount(source: string, value: number, field: PriceField): boolean {
-  const moneyPattern = /(?:([0-9][0-9\\s.,]*)\\s*(?:F\\s*CFA|FCFA|CFA|XAF)|(?:F\\s*CFA|FCFA|CFA|XAF)\\s*([0-9][0-9\\s.,]*))/giu;
+  const moneyPattern = /(?:([0-9][0-9\s.,]*)\s*(?:F\s*CFA|FCFA|CFA|XAF)|(?:F\s*CFA|FCFA|CFA|XAF)\s*([0-9][0-9\s.,]*))/giu;
   for (const match of source.matchAll(moneyPattern)) {
     const rawAmount = match[1] ?? match[2] ?? '';
     const parsedAmount = Number(rawAmount.replace(/[^0-9]/g, ''));
     if (!Number.isSafeInteger(parsedAmount) || parsedAmount !== value) continue;
 
     const index = match.index ?? 0;
-    const priorBoundaries = ['\\n', ';', '|', '•', '.'];
+    const priorBoundaries = ['\n', ';', '|', '•', '.'];
     const segmentStart = Math.max(-1, ...priorBoundaries.map((boundary) => source.lastIndexOf(boundary, index - 1))) + 1;
     const prefix = source.slice(segmentStart, index);
     const labels: { field: PriceField; index: number }[] = [];
@@ -291,7 +291,7 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
     if (draft.transportCost == null) addMissingInfo('Coût du transport en FCFA/XAF à confirmer.');
     if (draft.otherImportCosts == null) addMissingInfo('Autres frais d’approvisionnement ou de douane à confirmer.');
     if (draft.priceSale == null) addMissingInfo('Prix de vente à définir ou à confirmer.');
-    if (/\\b(?:USD|EUR|CNY|RMB|\\$|€|¥)\\b/i.test(parsed.data.sourceText)) {
+    if (/\b(?:USD|EUR|CNY|RMB|\$|€|¥)\b/i.test(parsed.data.sourceText)) {
       addMissingInfo('La source contient une devise étrangère : conversion en FCFA à effectuer séparément avec un taux daté.');
     }
     return { status: 200, body: { ok: true, draft } };
