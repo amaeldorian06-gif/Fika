@@ -42,7 +42,7 @@ const productSchema = z.object({
   specs: z.array(specSchema).max(12).default([]),
   images: z.array(z.string().trim().max(400).regex(/^https?:\/\/|^\//, 'URL d’image invalide.')).max(6).default([]),
   variants: marketVariantsSchema.optional(), // absent du formulaire catalogue : préservé à la mise à jour
-  priceSale: z.number().int().min(100).max(50_000_000),
+  priceSale: z.number().int().min(0).max(50_000_000),
   supplierPrice: z.number().int().min(0).max(50_000_000).default(0),
   estimatedLandedCost: z.number().int().min(0).max(50_000_000).default(0),
   delayLabel: z.string().trim().max(120).nullable().optional(),
@@ -93,6 +93,7 @@ export async function saveMarketProduct(body: unknown): Promise<R> {
   const archived = d.archived;
   const active = archived ? false : d.active;
   if (active) {
+    if (d.priceSale < 100) return fail(400, 'Fixez un prix de vente d’au moins 100 FCFA avant publication.');
     if (!d.shortDescription || d.shortDescription.length < 3) return fail(400, 'Ajoutez une description courte (visible sur les cartes) pour publier ce produit.');
     if (d.images.length === 0) return fail(400, 'Ajoutez au moins une photo pour publier ce produit.');
     if (d.availability === 'PREORDER' && !d.delayLabel) return fail(400, 'Indiquez un délai estimé pour un produit sur commande.');
