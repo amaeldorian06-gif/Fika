@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '../../src/lib/prisma';
 import { marketChatGptProductInboxSchema } from '../../src/lib/market-product-inbox';
+import { decryptMarketChatGptDraft } from '../../src/lib/market-product-inbox-crypto';
 import { saveMarketProduct } from './admin-market';
 
 type RouteResult = { status: number; body: Record<string, unknown> };
@@ -20,13 +21,20 @@ async function readInbox() {
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error('Le canal de brouillons ChatGPT est temporairement indisponible.');
+
   const raw: unknown = await response.json();
   const parsed = marketChatGptProductInboxSchema.safeParse(raw);
-  if (!parsed.success) throw new Error('Le manifeste de brouillons contient des données invalides.');
-  return parsed.data;
+  if (!parsed.success) throw new Error('Le manifeste chiffré de brouillons contient des données invalides.');
+
+  const privateKey = process.env.FIKA_MARKET_DRAFTS_PRIVATE_KEY_B64;
+  if (!privateKey) throw new Error('Le déchiffrement de la file ChatGPT n’est pas encore configuré sur le serveur.');
+
+  return {
+    updatedAt: parsed.data.updatedAt,
+    drafts: parsed.data.drafts.map((envelope) => decryptMarketChatGptDraft(envelope, privateKey)),
+  };
 }
 
-/** Lecture de la file distante. La route appelante est protégée par la session administrateur. */
 export async function listChatGptMarketDrafts(): Promise<RouteResult> {
   try {
     const inbox = await readInbox();
@@ -60,10 +68,6 @@ export async function listChatGptMarketDrafts(): Promise<RouteResult> {
   }
 }
 
-/**
- * Converts one inbox item into a real Fika Market product draft.
- * This operation can only create hidden, unarchived products and never publishes.
- */
 export async function importChatGptMarketDraft(body: unknown): Promise<RouteResult> {
   const parsed = importSchema.safeParse(body);
   if (!parsed.success) return fail(400, 'Identifiant de brouillon ou catégorie invalide.');
@@ -107,7 +111,6 @@ export async function importChatGptMarketDraft(body: unknown): Promise<RouteResu
       sourcingType: draft.sourcingType ?? null,
       specs: draft.specs,
       images: draft.images,
-      // Unknown commercial figures stay at zero until the founder confirms them.
       priceSale: 0,
       supplierPrice: 0,
       estimatedLandedCost: 0,
@@ -125,10 +128,7 @@ export async function importChatGptMarketDraft(body: unknown): Promise<RouteResu
     });
     if (!created) return fail(500, 'Le brouillon a été traité, mais sa confirmation en base a échoué.');
 
-    return {
-      status: 200,
-      body: { ok: true, imported: true, productId: created.id, reference: draft.reference },
-    };
+    return { status: 200, body: { ok: true, imported: true, productId: created.id, reference: draft.reference } };
   } catch (error) {
     return fail(503, error instanceof Error ? error.message : 'Impossible d’importer ce brouillon.');
   }

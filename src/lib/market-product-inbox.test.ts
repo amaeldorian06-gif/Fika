@@ -1,7 +1,18 @@
+import {
+  constants,
+  createCipheriv,
+  generateKeyPairSync,
+  publicEncrypt,
+  randomBytes,
+} from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { marketChatGptProductInboxSchema } from './market-product-inbox';
+import { decryptMarketChatGptDraft } from './market-product-inbox-crypto';
+import {
+  marketChatGptProductInboxSchema,
+  type MarketChatGptProductDraft,
+} from './market-product-inbox';
 
-const validDraft = {
+const validDraft: MarketChatGptProductDraft = {
   id: 'ngd-20261205-001-lampe-solaire',
   reference: 'FKGPT-20261205-001',
   name: 'Lampe solaire rechargeable',
@@ -21,54 +32,73 @@ const validDraft = {
   createdAt: '2026-12-05T10:00:00.000Z',
 };
 
-const validInbox = {
-  schemaVersion: 1,
-  updatedAt: '2026-12-05T10:00:00.000Z',
-  drafts: [validDraft],
-};
+function encryptDraft(draft: MarketChatGptProductDraft) {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const aesKey = randomBytes(32);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', aesKey, iv);
+  const ciphertext = Buffer.concat([
+    cipher.update(Buffer.from(JSON.stringify(draft), 'utf8')),
+    cipher.final(),
+  ]);
+  const encryptedKey = publicEncrypt({
+    key: publicKey,
+    padding: constants.RSA_PKCS1_OAEP_PADDING,
+    oaepHash: 'sha256',
+  }, aesKey);
+  return {
+    privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+    envelope: {
+      id: draft.id,
+      createdAt: draft.createdAt,
+      encryptedKey: encryptedKey.toString('base64'),
+      iv: iv.toString('base64'),
+      authTag: cipher.getAuthTag().toString('base64'),
+      ciphertext: ciphertext.toString('base64'),
+    },
+  };
+}
 
-describe('market ChatGPT product inbox contract', () => {
-  it('accepts a complete public product draft', () => {
-    expect(marketChatGptProductInboxSchema.safeParse(validInbox).success).toBe(true);
+describe('market ChatGPT encrypted product inbox', () => {
+  it('accepts encrypted envelopes only', () => {
+    const { envelope } = encryptDraft(validDraft);
+    expect(marketChatGptProductInboxSchema.safeParse({
+      schemaVersion: 2, updatedAt: validDraft.createdAt, drafts: [envelope],
+    }).success).toBe(true);
+    expect(marketChatGptProductInboxSchema.safeParse({
+      schemaVersion: 2, updatedAt: validDraft.createdAt, drafts: [validDraft],
+    }).success).toBe(false);
   });
 
-  it('rejects supplier economics and other private fields', () => {
-    const parsed = marketChatGptProductInboxSchema.safeParse({
-      ...validInbox,
-      drafts: [{ ...validDraft, supplierPrice: 1200, supplierName: 'Private supplier' }],
-    });
-    expect(parsed.success).toBe(false);
+  it('rejects duplicate opaque queue IDs', () => {
+    const { envelope } = encryptDraft(validDraft);
+    expect(marketChatGptProductInboxSchema.safeParse({
+      schemaVersion: 2, updatedAt: validDraft.createdAt, drafts: [envelope, envelope],
+    }).success).toBe(false);
   });
 
-  it('rejects a claim that local stock is already available', () => {
-    const parsed = marketChatGptProductInboxSchema.safeParse({
-      ...validInbox,
-      drafts: [{ ...validDraft, availability: 'AVAILABLE' }],
-    });
-    expect(parsed.success).toBe(false);
+  it('decrypts and validates the private product draft', () => {
+    const { envelope, privateKeyPem } = encryptDraft(validDraft);
+    expect(decryptMarketChatGptDraft(
+      envelope,
+      Buffer.from(privateKeyPem, 'utf8').toString('base64'),
+    )).toEqual(validDraft);
   });
 
-  it('rejects insecure image and source URLs', () => {
-    const parsed = marketChatGptProductInboxSchema.safeParse({
-      ...validInbox,
-      drafts: [{ ...validDraft, images: ['http://example.com/photo.jpg'] }],
-    });
-    expect(parsed.success).toBe(false);
+  it('rejects ciphertext tampering', () => {
+    const { envelope, privateKeyPem } = encryptDraft(validDraft);
+    const changed = { ...envelope, ciphertext: envelope.ciphertext.slice(0, -4) + 'AAAA' };
+    expect(() => decryptMarketChatGptDraft(
+      changed,
+      Buffer.from(privateKeyPem, 'utf8').toString('base64'),
+    )).toThrow();
   });
 
-  it('rejects a non-Fika internal reference', () => {
-    const parsed = marketChatGptProductInboxSchema.safeParse({
-      ...validInbox,
-      drafts: [{ ...validDraft, reference: 'UNKNOWN-REF' }],
-    });
-    expect(parsed.success).toBe(false);
-  });
-
-  it('rejects undeclared fields instead of silently transporting them', () => {
-    const parsed = marketChatGptProductInboxSchema.safeParse({
-      ...validInbox,
-      secret: 'must never be included',
-    });
-    expect(parsed.success).toBe(false);
+  it('rejects mismatched envelope metadata', () => {
+    const { envelope, privateKeyPem } = encryptDraft(validDraft);
+    expect(() => decryptMarketChatGptDraft(
+      { ...envelope, id: 'other-draft-id' },
+      Buffer.from(privateKeyPem, 'utf8').toString('base64'),
+    )).toThrow();
   });
 });
