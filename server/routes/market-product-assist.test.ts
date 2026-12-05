@@ -53,7 +53,7 @@ describe('assistant de préparation des fiches Fika Market avec Ollama Cloud', (
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await assistMarketProduct({
-      sourceText: 'Lampe solaire rechargeable, prix fournisseur 3 500 FCFA.',
+      sourceText: 'Lampe solaire rechargeable, marque Example, fournisseur Shenzhen Example Ltd (Chine), Prix fournisseur : 3 500 FCFA.',
     });
 
     expect(result.status).toBe(200);
@@ -109,6 +109,78 @@ describe('assistant de préparation des fiches Fika Market avec Ollama Cloud', (
     expect(draft.otherImportCosts).toBeNull();
     expect(draft.estimatedLandedCost).toBeNull();
     expect(draft.priceSale).toBeNull();
+  });
+
+  it('refuse les frais et prix de vente inventés même si un prix fournisseur est présent', async () => {
+    const hallucinatedDraft = {
+      ...validDraft,
+      supplierPrice: 3500,
+      transportCost: 15000,
+      otherImportCosts: 5000,
+      estimatedLandedCost: 23500,
+      priceSale: 45000,
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ output_text: JSON.stringify(hallucinatedDraft) }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )));
+
+    const result = await assistMarketProduct({
+      sourceText: 'Lampe solaire rechargeable. Prix fournisseur : 3 500 FCFA.',
+    });
+
+    expect(result.status).toBe(200);
+    const draft = (result.body as { draft: typeof validDraft }).draft;
+    expect(draft.supplierPrice).toBe(3500);
+    expect(draft.transportCost).toBeNull();
+    expect(draft.otherImportCosts).toBeNull();
+    expect(draft.estimatedLandedCost).toBeNull();
+    expect(draft.priceSale).toBeNull();
+  });
+
+  it('valide séparément les montants et calcule le coût rendu côté serveur', async () => {
+    const candidate = {
+      ...validDraft,
+      supplierPrice: 3500,
+      transportCost: 1000,
+      otherImportCosts: 400,
+      estimatedLandedCost: 999999,
+      priceSale: 5900,
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ output_text: JSON.stringify(candidate) }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )));
+
+    const result = await assistMarketProduct({
+      sourceText: 'Lampe solaire. Fournisseur : Shenzhen Example Ltd (Chine). Prix fournisseur : 3 500 FCFA ; transport : 1 000 FCFA ; frais de douane : 400 FCFA ; prix de vente : 5 900 FCFA.',
+    });
+
+    expect(result.status).toBe(200);
+    const draft = (result.body as { draft: typeof validDraft }).draft;
+    expect(draft.supplierPrice).toBe(3500);
+    expect(draft.transportCost).toBe(1000);
+    expect(draft.otherImportCosts).toBe(400);
+    expect(draft.estimatedLandedCost).toBe(4900);
+    expect(draft.priceSale).toBe(5900);
+  });
+
+  it('ne convertit pas implicitement un prix exprimé en devise étrangère', async () => {
+    const candidate = { ...validDraft, supplierPrice: 25000, priceSale: 40000 };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ output_text: JSON.stringify(candidate) }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )));
+
+    const result = await assistMarketProduct({
+      sourceText: 'Lampe solaire rechargeable. Prix fournisseur : 25 USD.',
+    });
+
+    expect(result.status).toBe(200);
+    const draft = (result.body as { draft: typeof validDraft }).draft;
+    expect(draft.supplierPrice).toBeNull();
+    expect(draft.priceSale).toBeNull();
+    expect(draft.missingInfo).toContain('La source contient une devise étrangère : conversion en FCFA à effectuer séparément avec un taux daté.');
   });
 
   it('rejette une réponse qui ne contient pas un objet JSON exploitable', async () => {
