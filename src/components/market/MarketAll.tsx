@@ -10,7 +10,7 @@ import {
 } from './shared';
 
 /**
- * Tous les produits — recherche, filtres (catégorie, marque, tag,
+ * Résultats du catalogue — recherche, filtres (catégorie, marque, tag,
  * disponibilité), tri (pertinence, nouveautés, prix). L'état est conservé au
  * retour depuis une fiche (sessionStorage). Jamais de tri « popularité »
  * artificielle (CDC §4.3).
@@ -137,9 +137,9 @@ export function MarketAllPage() {
       <nav aria-label="Fil d'Ariane" className="text-xs text-brand-text-muted">
         <Link to="/" className="hover:text-brand-accent">Accueil</Link> <span aria-hidden="true">/</span>{' '}
         <Link to="/boutique" className="hover:text-brand-accent">Boutique</Link> <span aria-hidden="true">/</span>{' '}
-        <span className="font-semibold text-brand-text">Tous les produits</span>
+        <span className="font-semibold text-brand-text">Catalogue</span>
       </nav>
-      <h1 className="font-heading text-3xl font-bold mt-3">Tous les produits</h1>
+      <h1 className="font-heading text-3xl font-bold mt-3">{q.trim().length >= 2 ? "Résultats de recherche" : "Catalogue"}</h1>
 
       {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 border border-red-200 text-red-700 p-4">{error}</p>}
 

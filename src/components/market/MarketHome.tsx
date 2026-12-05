@@ -73,7 +73,7 @@ export function MarketHomePage() {
               </p>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                 <Button asChild size="lg" className="rounded-full shadow-sm">
-                  <Link to="/boutique/tous">Explorer les produits <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
+                  <Link to="/boutique#market-interests">Voir les catégories <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
                 </Button>
                 <Button asChild size="lg" variant="outline" className="rounded-full border-[#CFC4B7] bg-white/60">
                   <Link to="/demande-produit">Demander un produit</Link>
@@ -98,10 +98,10 @@ export function MarketHomePage() {
                   {heroProducts[1] && <HeroProductTile product={heroProducts[1]} />}
                   {heroProducts[2] && <HeroProductTile product={heroProducts[2]} />}
                   {!heroProducts[2] && (
-                    <Link to="/boutique/tous" className="flex h-full min-h-[132px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#CFC4B7] bg-white/45 p-4 text-center hover:bg-white/70">
+                    <Link to="/boutique#market-interests" className="flex h-full min-h-[132px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#CFC4B7] bg-white/45 p-4 text-center hover:bg-white/70">
                       <Store className="h-7 w-7 text-brand-accent" aria-hidden="true" />
-                      <span className="mt-2 text-xs font-bold text-slate-700">Explorer le catalogue</span>
-                      <span className="mt-1 text-[10px] text-slate-500">Voir les autres produits</span>
+                      <span className="mt-2 text-xs font-bold text-slate-700">Découvrir les catégories</span>
+                      <span className="mt-1 text-[10px] text-slate-500">Parcourir les univers</span>
                     </Link>
                   )}
                 </div>
@@ -126,7 +126,6 @@ export function MarketHomePage() {
               <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-brand-accent">Parcourir</p>
               <h2 id="market-interests" className="mt-1 font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">Explorez par catégorie</h2>
             </div>
-            <Link to="/boutique/tous" className="shrink-0 text-xs font-bold text-brand-accent hover:underline sm:text-sm">Tout voir <ArrowRight className="inline h-4 w-4" /></Link>
           </div>
           {loading ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -162,7 +161,6 @@ export function MarketHomePage() {
                   <h2 id={"collection-" + collection.slug} className="mt-1 font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">{collection.name}</h2>
                   {collection.description && <p className="mt-1 max-w-xl text-xs text-brand-text-muted sm:text-sm">{collection.description}</p>}
                 </div>
-                <Link to="/boutique/tous" className="shrink-0 text-xs font-bold text-brand-accent hover:underline sm:text-sm">Voir tout <ArrowRight className="inline h-4 w-4" /></Link>
               </div>
               <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8">
                 {collection.products.map((product) => (
@@ -186,7 +184,6 @@ export function MarketHomePage() {
                   <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-brand-accent">Le catalogue</p>
                   <h2 id="market-discover" className="mt-1 font-heading text-xl font-extrabold text-slate-900 sm:text-2xl">À découvrir en ce moment</h2>
                 </div>
-                <Link to="/boutique/tous" className="shrink-0 text-xs font-bold text-brand-accent hover:underline sm:text-sm">Tous les produits <ArrowRight className="inline h-4 w-4" /></Link>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5">
                 {products.slice(0, 8).map((product) => <ProductCard key={product.id} product={product} />)}
