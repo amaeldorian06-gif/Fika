@@ -13,7 +13,6 @@ import {
   listMarketCollections, saveMarketCollection, deleteMarketCollection,
   saveMarketCollectionItem, removeMarketCollectionItem, moveMarketCollectionItem,
 } from './routes/admin-market';
-import { assistMarketProduct } from './routes/market-product-assist';
 import { handleRecordPayment, handleReviewPayment } from './routes/admin-payments';
 import { addCustomerNote, getCustomerProfile, getCustomers, mergeCustomers, updateCustomer } from './routes/admin-customers';
 import { getFinancesSummary } from './routes/admin-finances';
@@ -177,7 +176,6 @@ export function createApp() {
     const order = await getMarketOrder(String(req.params.id));
     res.status(order ? 200 : 404).json(order ?? { ok: false, message: 'Commande introuvable.' });
   });
-  app.post('/api/admin/market/products/assist', async (req, res) => send(res, await assistMarketProduct(req.body)));
   app.post('/api/admin/market/products', async (req, res) => send(res, await saveMarketProduct(req.body)));
   app.post('/api/admin/market/categories', async (req, res) => send(res, await saveMarketCategory(req.body)));
   app.get('/api/admin/market/collections', async (_req, res) => res.json(await listMarketCollections()));
