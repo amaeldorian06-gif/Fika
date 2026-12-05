@@ -16,7 +16,7 @@ import {
   saveMarketProduct, saveMarketSupplier, confirmMarketPrice, saveMarketBatch, updateMarketBatchStatus,
   updateMarketOrderStatus, uploadProductImage,
   type MarketBatchStatus, type MarketCategoryDto, type MarketCollectionDto, type MarketDeliveryStatus,
-  type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductDto, type MarketProductPayload,
+  type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductAssistDraft, type MarketProductDto, type MarketProductPayload,
   type MarketSupplierDto,
 } from '../../lib/admin/market-api';
 
@@ -173,8 +173,9 @@ function parseSpecs(raw: string): { label: string; value: string }[] {
   }).filter((s) => s.label && s.value).slice(0, 12);
 }
 
-function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
+function ProductDialog({ product, initialDraft, categories, suppliers, onSaved, onClose }: {
   product: MarketProductDto | null;
+  initialDraft?: Partial<ProductForm> | null;
   categories: MarketCategoryDto[];
   suppliers: MarketSupplierDto[];
   onSaved: () => void;
@@ -204,7 +205,8 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
   const hasMarginEstimate = Number(form.priceSale) > 0 && form.estimatedLandedCost.trim() !== '';
   const publishChecks = [
     { label: 'Nom et référence renseignés', ok: form.name.trim().length >= 2 && form.reference.trim().length > 0 },
-    { label: 'Catégorie sélectionnée', ok: !!form.categoryId },\n    { label: 'Prix de vente fixé (au moins 100 FCFA)', ok: Number(form.priceSale) >= 100 },
+    { label: 'Catégorie sélectionnée', ok: !!form.categoryId },
+    { label: 'Prix de vente fixé (au moins 100 FCFA)', ok: Number(form.priceSale) >= 100 },
     { label: 'Description courte', ok: form.shortDescription.trim().length > 0 },
     { label: 'Au moins une photo', ok: images.length > 0 },
     { label: 'Délai renseigné pour une précommande', ok: form.availability !== 'PREORDER' || form.delayLabel.trim().length > 0 },
@@ -710,7 +712,8 @@ function CollectionDialog({ collection, products, onCreated, onChanged, onClose 
 export function AdminMarketCatalog() {
   const { data, loading, loadError, reload } = useAsync(fetchMarketCatalogAdmin, []);
   const { data: collections, reload: reloadCollections } = useAsync(fetchMarketCollections, []);
-  const [dialog, setDialog] = useState<'product' | 'import' | 'category' | 'supplier' | null>(null);\n  const [productInitialDraft, setProductInitialDraft] = useState<ProductForm | null>(null);
+  const [dialog, setDialog] = useState<'product' | 'import' | 'category' | 'supplier' | null>(null);
+  const [productInitialDraft, setProductInitialDraft] = useState<ProductForm | null>(null);
   const [editing, setEditing] = useState<MarketProductDto | null>(null);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState('');
@@ -1073,13 +1076,23 @@ export function AdminMarketCatalog() {
         )}
       </section>
 
+      {dialog === 'import' && (
+        <ProductImportAssistant
+          categories={categories.filter((category) => !category.parentId && !category.archived)}
+          suppliers={suppliers}
+          onUse={(draft) => { setEditing(null); setProductInitialDraft(draft); setDialog('product'); }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+
       {dialog === 'product' && (
         <ProductDialog
           product={editing}
+          initialDraft={productInitialDraft}
           categories={categories.filter((c) => !c.archived || editing?.categoryId === c.id || editing?.subcategoryId === c.id)}
           suppliers={suppliers}
-          onSaved={() => { setDialog(null); reload(); }}
-          onClose={() => setDialog(null)}
+          onSaved={() => { setDialog(null); setProductInitialDraft(null); reload(); }}
+          onClose={() => { setDialog(null); setProductInitialDraft(null); }}
         />
       )}
 
