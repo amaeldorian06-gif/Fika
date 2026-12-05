@@ -18,6 +18,7 @@ import {
   type MarketBatchStatus, type MarketCategoryDto, type MarketCollectionDto, type MarketDeliveryStatus,
   type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductAssistDraft, type MarketProductDto, type MarketProductPayload,
   type MarketSupplierDto,
+  assistMarketProduct,
 } from '../../lib/admin/market-api';
 
 /**
