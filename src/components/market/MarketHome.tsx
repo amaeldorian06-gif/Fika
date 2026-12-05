@@ -45,12 +45,13 @@ export function MarketHomePage() {
   const products = data?.products ?? [];
   const discoverProducts = products.filter((product) => product.availability !== 'UNAVAILABLE');
   const heroProducts = discoverProducts.slice(0, 3);
-  const categoryCards = (data?.categories ?? [])
-    .map((category) => ({
-      ...category,
-      count: products.filter((product) => product.category.slug === category.slug).length,
-    }))
-    .filter((category) => category.count > 0);
+  // Montrer toute la taxonomie active, même lorsqu'une catégorie n'a
+  // pas encore de produit publié : le catalogue peut ainsi grandir sans
+  // masquer ses futurs rayons ni inventer du stock.
+  const categoryCards = (data?.categories ?? []).map((category) => ({
+    ...category,
+    count: products.filter((product) => product.category.slug === category.slug).length,
+  }));
   const hasEditorialCollections = collections.length > 0;
 
   return (
@@ -141,7 +142,11 @@ export function MarketHomePage() {
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/5 to-transparent" />
                   <div className="market-glass-label absolute inset-x-3 bottom-3 rounded-xl p-3 sm:inset-x-4 sm:bottom-4 sm:p-4">
                     <h3 className="font-heading text-sm font-extrabold text-white sm:text-base">{category.name}</h3>
-                    <p className="mt-1 text-[10px] font-semibold text-white/75">{category.count} produit{category.count > 1 ? 's' : ''}</p>
+                    <p className="mt-1 text-[10px] font-semibold text-white/75">
+                      {category.count > 0
+                        ? `${category.count} produit${category.count > 1 ? 's' : ''}`
+                        : 'Sélection en préparation'}
+                    </p>
                   </div>
                 </Link>
               ))}
