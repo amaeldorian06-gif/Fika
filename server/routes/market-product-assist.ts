@@ -202,8 +202,20 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
 
     const draft = outputSchema.data;
     if (!allowedCategoryIds.includes(draft.categoryId)) draft.categoryId = '';
-    if (draft.estimatedLandedCost == null) {
-      // Une valeur calculée malgré un coût manquant ne doit jamais être conservée.
+
+    // Les prix ne sont recevables que si la source contient un montant explicitement
+    // associé à une devise. Les capacités techniques (kVA, litres, kg) ne sont pas des prix.
+    const hasExplicitCurrencyAmount = /(?:\\d[\\d\\s.,]*\\s*(?:F\\s*CFA|FCFA|CFA|XAF|EUR|USD|€|\\$)|(?:F\\s*CFA|FCFA|CFA|XAF|EUR|USD|€|\\$)\\s*\\d[\\d\\s.,]*)/i.test(parsed.data.sourceText);
+    if (!hasExplicitCurrencyAmount) {
+      draft.supplierPrice = null;
+      draft.transportCost = null;
+      draft.otherImportCosts = null;
+      draft.estimatedLandedCost = null;
+      draft.priceSale = null;
+    }
+
+    // Le coût rendu exige un prix fournisseur, un transport et les autres frais connus.
+    if (draft.supplierPrice == null || draft.transportCost == null || draft.otherImportCosts == null) {
       draft.estimatedLandedCost = null;
     }
     return { status: 200, body: { ok: true, draft } };
