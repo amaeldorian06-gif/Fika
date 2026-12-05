@@ -74,7 +74,7 @@ export function createApp() {
   // TEMPORARY: short-lived, fixed-input Ollama smoke test on Preview only.
   // Expires automatically and must be removed immediately after validation.
   const liveTestToken = process.env.OLLAMA_LIVE_TEST_TOKEN ?? '';
-  const liveTestExpiresAt = 1796463058545;
+  const liveTestExpiresAt = 1796463111026;
   const liveTestSources = [
     'Système solaire hybride de secours (onduleur + batterie LiFePO4). Clients visés : hôtels, restaurants, commerces, bureaux, cabinets et ateliers. Utilité envisagée : maintenir les équipements essentiels en fonctionnement pendant les coupures. À valider : dimensionnement, autonomie, budget et dépenses actuelles de secours.',
     'Kits de pompage solaire pour forages et petites exploitations. Clients visés : exploitations agricoles, élevages, fermes et établissements éloignés du réseau. Utilité envisagée : pomper l’eau avec une alimentation solaire adaptée. À valider : profondeur des forages, débit, hauteur de refoulement et coût actuel.',
