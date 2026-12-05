@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { decryptMarketChatGptDraft } from './market-product-inbox-crypto';
 import {
+  marketChatGptProductDraftSchema,
   marketChatGptProductInboxSchema,
   type MarketChatGptProductDraft,
 } from './market-product-inbox';
@@ -18,6 +19,7 @@ const validDraft: MarketChatGptProductDraft = {
   name: 'Lampe solaire rechargeable',
   categorySlug: 'equipements-electroniques-et-menagers',
   shortDescription: 'Lampe rechargeable destinée à fournir un éclairage d’appoint.',
+  suggestedPrice: 12000,
   description: 'Lampe solaire rechargeable pour l’éclairage d’appoint. Les caractéristiques techniques exactes restent à confirmer sur la fiche fabricant.',
   tags: ['éclairage', 'solaire', 'maison'],
   specs: [{ label: 'Alimentation', value: 'Solaire — capacité à confirmer' }],
@@ -60,6 +62,14 @@ function encryptDraft(draft: MarketChatGptProductDraft) {
 }
 
 describe('market ChatGPT encrypted product inbox', () => {
+  it('accepts an optional positive integer suggested price only', () => {
+    expect(marketChatGptProductDraftSchema.safeParse(validDraft).success).toBe(true);
+    const { suggestedPrice: _suggestedPrice, ...legacyDraft } = validDraft;
+    expect(marketChatGptProductDraftSchema.safeParse(legacyDraft).success).toBe(true);
+    expect(marketChatGptProductDraftSchema.safeParse({ ...validDraft, suggestedPrice: -1 }).success).toBe(false);
+    expect(marketChatGptProductDraftSchema.safeParse({ ...validDraft, suggestedPrice: 12000.5 }).success).toBe(false);
+  });
+
   it('accepts encrypted envelopes only', () => {
     const { envelope } = encryptDraft(validDraft);
     expect(marketChatGptProductInboxSchema.safeParse({
