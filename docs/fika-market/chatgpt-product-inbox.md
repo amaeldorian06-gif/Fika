@@ -3,26 +3,35 @@
 ## Circuit
 
 1. ChatGPT recherche et prépare les fiches dans la conversation avec le fondateur.
-2. ChatGPT écrit uniquement les champs publics validés par le contrat dans `fika-product-drafts/manifest.json`, sur la branche `fika-market-product-inbox`.
-3. Le back-office Fika lit cette file au moyen d’une route admin protégée par la session habituelle.
-4. Le fondateur choisit la catégorie puis clique sur « Créer le brouillon masqué ».
-5. Fika crée un vrai `MarketProduct` avec `active=false`, `archived=false`, prix à zéro et sans fournisseur affecté.
-6. Le brouillon apparaît ensuite dans le catalogue administrateur ; le fondateur peut modifier la fiche, charger les photos, renseigner ses prix et publier manuellement.
+2. Chaque fiche est chiffrée avant d'être écrite dans `fika-product-drafts/manifest.json` sur la branche `fika-market-product-inbox`.
+3. Le back-office Fika lit la file via une route protégée par la session administrateur.
+4. Le serveur déchiffre le contenu en mémoire, vérifie le contrat et affiche les fiches au fondateur.
+5. Le fondateur choisit la catégorie puis clique sur « Créer le brouillon masqué ».
+6. Fika crée un vrai `MarketProduct` avec `active=false`, `archived=false`, prix à zéro et sans fournisseur affecté.
+7. Le fondateur modifie la fiche, ajoute les photos nécessaires, renseigne prix et disponibilité, puis publie manuellement.
 
-## Référence stable
+## Transport chiffré
 
-Chaque élément possède un identifiant de file et une référence Fika interne de la forme `FKGPT-YYYYMMDD-NNN`. Cette référence interne sert à éviter une deuxième importation du même élément. Il est préférable de la conserver même si une référence fabricant est ajoutée dans les caractéristiques.
+Le dépôt Fika est public. Le manifeste ne contient donc **aucun nom de produit, aucune description, référence fabricant, image, source ni information commerciale lisible**. Il ne contient que des identifiants opaques, dates et enveloppes cryptographiques.
+
+Le contenu de chaque fiche est chiffré avec AES-256-GCM. La clé AES aléatoire de chaque fiche est enveloppée avec RSA-OAEP SHA-256. Seule la clé publique est publiée dans `docs/fika-market/product-inbox-public-key.pem` ; la clé privée est stockée comme variable Vercel sensible `FIKA_MARKET_DRAFTS_PRIVATE_KEY_B64` et n'est jamais écrite dans GitHub ni envoyée au navigateur.
+
+Pour préparer la file, produire d'abord un manifeste temporaire en clair dans l'environnement de travail privé, puis le chiffrer avant tout commit :
+
+```bash
+node scripts/encrypt-market-product-drafts.mjs plain-manifest.json > manifest.json
+```
+
+Le fichier `plain-manifest.json` ne doit jamais être commité, partagé ou placé dans une branche publique. Le manifeste chiffré doit respecter la version 2 du schéma.
+
+## Référence stable et validation
+
+Chaque fiche possède un identifiant opaque de file et une référence Fika interne de la forme `FKGPT-YYYYMMDD-NNN`. Cette référence interne sert à éviter une deuxième importation. Une référence fabricant ou un code modèle vérifié se place dans les caractéristiques de la fiche, pas à la place de l'identifiant interne.
+
+Les prix de vente ne sont pas préremplis. Le statut `AVAILABLE` est refusé dans le flux ChatGPT : le stock local doit être confirmé dans le back-office.
 
 ## Frontière des données
 
-Le dépôt GitHub Fika est public. La file distante contient donc uniquement des informations publiques ou destinées à l’être : nom, catégorie, descriptions, caractéristiques, mots-clés, images publiques, sources ouvertes et informations à confirmer.
+Ne jamais placer de coordonnées de fournisseurs, coûts d'achat, transport, coût rendu, marge, conditions négociées, secrets ou données clients dans le contenu destiné au client. Les données fournisseur/économie restent exclusivement dans les champs internes de l'administration Fika. Le manifeste GitHub étant public, son contenu chiffré et les métadonnées opaques sont la seule partie qui peut y être écrite.
 
-**Ne jamais écrire dans ce manifeste** : nom ou coordonnées privées d’un fournisseur, prix d’achat, coût de transport, coût rendu, marge, conditions négociées, accès, mots de passe, données de clients ou informations non publiques.
-
-Les prix de vente ne sont pas préremplis. Un produit importé dans Fika commence toujours masqué et non archivé. Le serveur refuse le statut `AVAILABLE` dans la file ChatGPT : le stock local doit être confirmé dans le back-office.
-
-## Limites assumées
-
-Cette passerelle utilise le dépôt public comme boîte de dépôt faute de connexion directe autorisée entre cette conversation et la base Supabase. Elle permet le transfert réel des fiches, sans clé API de modèle et sans modèle externe appelé par Fika. Le manifeste ne contient jamais de secret et l’importation vers la base reste derrière l’authentification administrateur.
-
-Pour rendre le transport lui-même privé à l’avenir, il faudra un canal d’écriture authentifié (par exemple un connecteur privé ou un service dédié) ; il ne faut pas simuler cette confidentialité avec une clé codée dans le site.
+Aucun modèle externe ni clé d'API de modèle n'est requis. ChatGPT effectue la recherche et la rédaction ; Fika ne fait qu'afficher et importer le brouillon après action explicite du fondateur.
