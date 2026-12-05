@@ -28,7 +28,7 @@ Le fichier `plain-manifest.json` ne doit jamais être commité, partagé ou plac
 
 Chaque fiche possède un identifiant opaque de file et une référence Fika interne de la forme `FKGPT-YYYYMMDD-NNN`. Cette référence interne sert à éviter une deuxième importation. Une référence fabricant ou un code modèle vérifié se place dans les caractéristiques de la fiche, pas à la place de l'identifiant interne.
 
-Les prix de vente ne sont pas préremplis. Le statut `AVAILABLE` est refusé dans le flux ChatGPT : le stock local doit être confirmé dans le back-office.
+Le champ facultatif `suggestedPrice` est un repère indicatif affiché dans la file et ne préremplit jamais le catalogue. À l’import, le prix de vente, le prix fournisseur et le coût rendu restent à zéro. Le statut `AVAILABLE` est refusé dans le flux ChatGPT : le stock local doit être confirmé dans le back-office.
 
 ## Frontière des données
 
