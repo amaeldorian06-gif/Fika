@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2, ChevronDown, ChevronUp, ImagePlus, Layers, Loader2, Pencil, Plus, Search, ShoppingCart, Store, Tag, Trash2, Truck, X,
+  CheckCircle2, ChevronDown, ChevronUp, ExternalLink, ImagePlus, Inbox, Layers, Loader2, Pencil, Plus, RefreshCw, Search, ShoppingCart, Store, Tag, Trash2, Truck, X,
 } from 'lucide-react';
 import { EmptyState } from './AdminShell';
 import { Link } from '../../router';
@@ -11,13 +11,14 @@ import { getMarketProductQualityIssues } from '../../lib/market-product-quality'
 import { AVAILABILITY_LABELS, MARKET_STATUS_LABELS, MARKET_TRANSITIONS, type MarketOrderStatus } from '../../lib/market';
 import {
   addMarketCollectionItem, assignMarketItem, deleteMarketCollection, fetchMarketBatches,
+  fetchMarketProductDrafts, importMarketProductDraft,
   fetchMarketCatalogAdmin, fetchMarketCollections, fetchMarketOrder, fetchMarketOrders,
   fetchMarketOverview, moveMarketCollectionItem, recordMarketPayment, removeMarketCollectionItem,
   reviewMarketPayment, saveMarketCategory, saveMarketCollection, saveMarketDelivery,
   saveMarketProduct, saveMarketSupplier, confirmMarketPrice, saveMarketBatch, updateMarketBatchStatus,
   updateMarketOrderStatus, uploadProductImage,
   type MarketBatchStatus, type MarketCategoryDto, type MarketCollectionDto, type MarketDeliveryStatus,
-  type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductDto, type MarketProductPayload,
+  type MarketChatGptProductDraftDto, type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductDto, type MarketProductPayload,
   type MarketSupplierDto,
 } from '../../lib/admin/market-api';
 
@@ -709,6 +710,159 @@ function CollectionDialog({ collection, products, onCreated, onChanged, onClose 
   );
 }
 
+function ChatGPTProductInbox({ categories, products, onImported, onEdit }: {
+  categories: MarketCategoryDto[];
+  products: MarketProductDto[];
+  onImported: () => void;
+  onEdit: (product: MarketProductDto) => void;
+}) {
+  const { data, loading, loadError, reload } = useAsync(fetchMarketProductDrafts, []);
+  const [categoryOverrides, setCategoryOverrides] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const roots = categories.filter((category) => !category.parentId && category.active && !category.archived);
+  const drafts = data?.drafts ?? [];
+  const waitingCount = drafts.filter((draft) => !draft.existingProductId).length;
+
+  const importDraft = async (draft: MarketChatGptProductDraftDto) => {
+    const categoryId = categoryOverrides[draft.id] ?? draft.categoryId ?? '';
+    if (!categoryId) {
+      setNotice({ kind: 'error', text: 'Choisissez une catégorie principale active avant de créer le brouillon.' });
+      return;
+    }
+    setBusyId(draft.id);
+    setNotice(null);
+    try {
+      const result = await importMarketProductDraft(draft.id, categoryId);
+      setNotice({
+        kind: 'success',
+        text: result.alreadyImported
+          ? 'Cette fiche existe déjà dans le catalogue administrateur.'
+          : 'Brouillon créé dans Fika. Il reste masqué : ouvrez-le dans le catalogue pour le compléter.',
+      });
+      onImported();
+      reload();
+    } catch (error) {
+      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Importation impossible.' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <section aria-labelledby="chatgpt-product-inbox" className="space-y-4 rounded-3xl border border-brand-border bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-accent/10 text-brand-accent">
+            <Inbox className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 id="chatgpt-product-inbox" className="font-heading text-lg font-extrabold text-slate-900">File d’attente ChatGPT</h2>
+            <p className="mt-1 text-xs text-brand-text-muted">Les fiches préparées ici attendent ton intégration. Aucune ne devient visible dans la boutique automatiquement.</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-800">{waitingCount} à intégrer</span>
+          <button type="button" onClick={reload} className="rounded-xl border border-brand-border px-3 py-2 text-xs font-bold text-brand-text-muted hover:bg-brand-bg" aria-label="Actualiser la file ChatGPT">
+            <RefreshCw className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />Actualiser
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <p role="status" className={'rounded-xl border p-3 text-sm font-medium ' + (notice.kind === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>
+          {notice.text}
+        </p>
+      )}
+      {loading ? <Loading /> : loadError ? <LoadError message={loadError} retry={reload} /> : drafts.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-brand-border-dark bg-brand-bg/50 px-5 py-8 text-center">
+          <Inbox className="mx-auto h-6 w-6 text-slate-400" aria-hidden="true" />
+          <p className="mt-2 font-bold text-slate-800">La file est vide pour le moment.</p>
+          <p className="mt-1 text-xs text-brand-text-muted">Les prochaines fiches préparées par ChatGPT apparaîtront ici.</p>
+        </div>
+      ) : (
+        <div className="grid gap-3 xl:grid-cols-2">
+          {drafts.map((draft) => {
+            const existing = draft.existingProductId
+              ? products.find((product) => product.id === draft.existingProductId) ?? null
+              : products.find((product) => product.reference === draft.reference) ?? null;
+            const selectedCategory = categoryOverrides[draft.id] ?? draft.categoryId ?? '';
+            return (
+              <article key={draft.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-extrabold uppercase tracking-[0.13em] text-brand-accent">Proposition ChatGPT · {draft.reference}</p>
+                    <h3 className="mt-1 font-heading font-extrabold text-slate-900">{draft.name}</h3>
+                    <p className="mt-1 text-xs text-slate-600">{draft.categoryName ?? draft.categorySlug}{draft.subcategoryName ? ' › ' + draft.subcategoryName : ''}</p>
+                  </div>
+                  <span className={'shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-extrabold ' + (existing ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800')}>
+                    {existing ? 'Déjà intégré' : 'En attente'}
+                  </span>
+                </div>
+                <p className="mt-3 text-sm font-semibold text-slate-800">{draft.shortDescription}</p>
+                <p className="mt-2 line-clamp-3 whitespace-pre-line text-xs leading-5 text-slate-600">{draft.description}</p>
+
+                {draft.specs.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {draft.specs.slice(0, 4).map((spec) => (
+                      <span key={spec.label} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] text-slate-600">{spec.label} : {spec.value}</span>
+                    ))}
+                  </div>
+                )}
+
+                {draft.missingInfo.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 p-3">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">À vérifier avant publication</p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-amber-900">
+                      {draft.missingInfo.slice(0, 5).map((item) => <li key={item}>{item}</li>)}
+                    </ul>
+                  </div>
+                )}
+
+                {draft.sources.length > 0 && (
+                  <div className="mt-3">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Sources consultées</p>
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                      {draft.sources.map((source) => (
+                        <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-brand-accent hover:underline">
+                          {source.label}<ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-slate-200 pt-3">
+                  {existing ? (
+                    <p className="text-xs text-brand-text-muted">La référence interne permet d’éviter une importation en double.</p>
+                  ) : (
+                    <label className="min-w-[220px] flex-1 text-xs font-bold text-slate-600">
+                      Catégorie Fika
+                      <Select value={selectedCategory} onChange={(event) => setCategoryOverrides((current) => ({ ...current, [draft.id]: event.target.value }))} className="mt-1 h-10 bg-white">
+                        <option value="">Choisir une catégorie…</option>
+                        {roots.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                      </Select>
+                    </label>
+                  )}
+                  {existing ? (
+                    <Button size="sm" variant="outline" onClick={() => onEdit(existing)}><Pencil className="mr-1 h-4 w-4" />Ouvrir la fiche</Button>
+                  ) : (
+                    <Button size="sm" disabled={!selectedCategory || busyId === draft.id} onClick={() => void importDraft(draft)}>
+                      {busyId === draft.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
+                      Créer le brouillon masqué
+                    </Button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      <p className="text-[10px] leading-4 text-brand-text-muted">Les prix restent à fixer dans l’administration. Une fiche importée conserve le statut « Brouillon / masqué » jusqu’à une action humaine explicite.</p>
+    </section>
+  );
+}
+
 export function AdminMarketCatalog() {
   const { data, loading, loadError, reload } = useAsync(fetchMarketCatalogAdmin, []);
   const { data: collections, reload: reloadCollections } = useAsync(fetchMarketCollections, []);
@@ -778,6 +932,13 @@ export function AdminMarketCatalog() {
   return (
     <div className="space-y-8">
       {banner}
+
+      <ChatGPTProductInbox
+        categories={categories}
+        products={products}
+        onImported={reload}
+        onEdit={(product) => { setEditing(product); setDialog('product'); }}
+      />
 
       {/* Catégories */}
       <section>
