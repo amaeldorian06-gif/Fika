@@ -28,8 +28,11 @@ Cette première version accepte du texte collé. L'import direct de pages web, d
 
 ## Règles de fiabilité
 
-- Aucun prix de vente n'est calculé ou inventé.
-- Le coût rendu reste vide tant que transport et frais nécessaires ne sont pas connus.
+- Chaque montant est accepté uniquement si la même somme apparaît dans la source en FCFA/XAF et si son libellé identifie sa nature (prix fournisseur, transport, frais d'importation/douane, prix de vente).
+- Un prix fournisseur ne peut donc pas « autoriser » un faux prix de transport ou de vente. Les montants non vérifiables restent vides.
+- Le coût rendu est calculé côté serveur à partir du prix fournisseur, du transport et des autres frais explicitement vérifiés. La valeur proposée par le modèle n'est jamais utilisée.
+- Les montants en USD, EUR, CNY ou autre devise étrangère ne sont pas convertis implicitement : il faut une conversion distincte avec un taux daté.
+- Le nom du fournisseur, la marque, le pays d'origine et les preuves ne sont conservés que s'ils sont présents littéralement dans la source.
 - Une mention de pays ne devient pas automatiquement le nom d'une entreprise fournisseur.
 - Les brouillons peuvent conserver un prix de vente à zéro ; une publication exige au moins 100 FCFA, une description courte, une photo et un délai en précommande.
 - Les coûts fournisseurs et l'assistant restent derrière la session administrateur.
