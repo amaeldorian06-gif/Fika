@@ -46,8 +46,8 @@ afterEach(() => {
 
 describe('assistant de préparation des fiches Fika Market avec Ollama Cloud', () => {
   it('appelle Ollama Cloud avec Gemma 4 et valide le JSON côté serveur', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ output_text: JSON.stringify(validDraft) }),
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(
+      JSON.stringify({ output_text: `\`\`json\\n${JSON.stringify(validDraft)}\\n\`\`\` }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     ));
     vi.stubGlobal('fetch', fetchMock);
@@ -60,10 +60,10 @@ describe('assistant de préparation des fiches Fika Market avec Ollama Cloud', (
     expect(result.body).toMatchObject({ ok: true, draft: validDraft });
     expect(fetchMock).toHaveBeenCalledOnce();
 
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://ollama.com/v1/responses');
-    expect(init.method).toBe('POST');
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer ollama-test-key');
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ollama-test-key');
 
     const request = JSON.parse(String(init.body)) as Record<string, unknown>;
     expect(request.model).toBe('gemma4:31b');
