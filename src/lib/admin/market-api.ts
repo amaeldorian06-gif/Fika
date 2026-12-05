@@ -35,6 +35,7 @@ export interface MarketChatGptProductDraftDto {
   categorySlug: string;
   subcategorySlug?: string | null;
   shortDescription: string;
+  suggestedPrice?: number | null;
   description: string;
   brand?: string | null;
   tags: string[];
