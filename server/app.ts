@@ -18,7 +18,6 @@ import { handleRecordPayment, handleReviewPayment } from './routes/admin-payment
 import { addCustomerNote, getCustomerProfile, getCustomers, mergeCustomers, updateCustomer } from './routes/admin-customers';
 import { getFinancesSummary } from './routes/admin-finances';
 import { getAdminAlerts } from './routes/admin-alerts';
-import { timingSafeEqual } from 'node:crypto';
 import express, { type ErrorRequestHandler, type Response } from 'express';
 import { ensureFounderRecord, getCurrentAdmin, handleLogin, handleLogout, SESSION_COOKIE } from './routes/auth';
 import { handleCreateLead } from './routes/leads';
@@ -70,37 +69,6 @@ export function createApp() {
   });
   app.use(express.json({ limit: '32kb' }));
 
-
-  // TEMPORARY: short-lived, fixed-input Ollama smoke test on Preview only.
-  // Expires automatically and must be removed immediately after validation.
-  const liveTestToken = process.env.OLLAMA_LIVE_TEST_TOKEN ?? '';
-  const liveTestExpiresAt = 1796463111026;
-  const liveTestSources = [
-    'Système solaire hybride de secours (onduleur + batterie LiFePO4). Clients visés : hôtels, restaurants, commerces, bureaux, cabinets et ateliers. Utilité envisagée : maintenir les équipements essentiels en fonctionnement pendant les coupures. À valider : dimensionnement, autonomie, budget et dépenses actuelles de secours.',
-    'Kits de pompage solaire pour forages et petites exploitations. Clients visés : exploitations agricoles, élevages, fermes et établissements éloignés du réseau. Utilité envisagée : pomper l’eau avec une alimentation solaire adaptée. À valider : profondeur des forages, débit, hauteur de refoulement et coût actuel.',
-    'Humidimètres numériques pour céréales. Clients visés : commerçants de céréales, producteurs, collecteurs et magasins de stockage. Utilité envisagée : vérifier l’humidité avant l’achat et le stockage des grains. À valider : méthodes de contrôle, pertes liées à l’humidité et prix acceptable.',
-    'Séchoirs solaires ventilés ou à air forcé. Clients visés : producteurs, transformateurs et petits collecteurs. Utilité envisagée : sécher fruits, légumes et autres produits périssables. À valider : produits perdus, saisonnalité, capacité quotidienne et débouchés.',
-    'Scelleuses continues de sachets. Clients visés : petits transformateurs alimentaires, vendeurs de produits emballés et ateliers. Utilité envisagée : fermer les emballages de façon régulière. À valider : producteurs qui emballent déjà, pertes et consommables compatibles.',
-    'Kits de contrôle de qualité du lait. Clients visés : points de collecte, bars laitiers et petits transformateurs. Utilité envisagée : contrôler des paramètres simples, notamment température et densité. À valider : critères appliqués et tests demandés. Un lactomètre seul ne garantit pas l’innocuité.',
-    'Extincteurs professionnels ABC et accessoires de sécurité. Clients visés : boutiques, magasins, entrepôts, restaurants et ateliers. Utilité envisagée : première intervention contre certains départs de feu, avec formation et maintenance. À valider : commerces équipés, recharge, contrôle périodique et risques propres aux locaux.'
-  ];
-  app.get('/api/__temporary/ollama-live-check', async (req, res) => {
-    const supplied = typeof req.query.token === 'string' ? req.query.token : '';
-    const validToken = liveTestToken.length >= 24
-      && supplied.length === liveTestToken.length
-      && timingSafeEqual(Buffer.from(supplied), Buffer.from(liveTestToken));
-    if (!validToken || Date.now() > liveTestExpiresAt) {
-      res.status(404).json({ ok: false });
-      return;
-    }
-    const testCase = Number(req.query.case);
-    if (!Number.isInteger(testCase) || testCase < 0 || testCase >= liveTestSources.length) {
-      res.status(400).json({ ok: false, message: 'Test case invalide.' });
-      return;
-    }
-    const result = await assistMarketProduct({ sourceText: liveTestSources[testCase] });
-    res.status(result.status).json({ case: testCase + 1, ...result.body });
-  });
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.post('/api/auth/login', async (req, res) => send(res, await handleLogin(req.body, req.ip ?? 'unknown')));
