@@ -1,15 +1,11 @@
 import { z } from 'zod';
 
-/**
- * Public-only handoff contract between ChatGPT and the Fika Market admin.
- * Never add supplier contacts, purchase prices, transport costs, landed costs,
- * margins, access tokens or customer data to this feed.
- */
 const webUrlSchema = z.string().url().max(500).refine(
   (value) => value.startsWith('https://'),
   'Seules les URL HTTPS sont acceptées.',
 );
 
+/** Plaintext shape is validated only after server-side decryption. */
 export const marketChatGptProductDraftSchema = z.object({
   id: z.string().min(5).max(64).regex(/^[a-z0-9][a-z0-9-]+$/),
   reference: z.string().min(8).max(40).regex(/^FKGPT-[A-Z0-9-]{6,34}$/),
@@ -37,11 +33,31 @@ export const marketChatGptProductDraftSchema = z.object({
   createdAt: z.string().min(10).max(40),
 }).strict();
 
-export const marketChatGptProductInboxSchema = z.object({
-  schemaVersion: z.literal(1),
-  updatedAt: z.string().min(10).max(40),
-  drafts: z.array(marketChatGptProductDraftSchema).max(250),
+const base64Schema = z.string().min(16).max(100_000).regex(/^[A-Za-z0-9+/]+={0,2}$/);
+
+export const marketChatGptEncryptedDraftSchema = z.object({
+  id: z.string().min(5).max(64).regex(/^[a-z0-9][a-z0-9-]+$/),
+  createdAt: z.string().min(10).max(40),
+  encryptedKey: base64Schema.max(1024),
+  iv: z.string().length(16).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  authTag: z.string().length(24).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  ciphertext: base64Schema.max(50_000),
 }).strict();
 
+export const marketChatGptProductInboxSchema = z.object({
+  schemaVersion: z.literal(2),
+  updatedAt: z.string().min(10).max(40),
+  drafts: z.array(marketChatGptEncryptedDraftSchema).max(250),
+}).strict().superRefine((inbox, context) => {
+  const seen = new Set<string>();
+  inbox.drafts.forEach((draft, index) => {
+    if (seen.has(draft.id)) {
+      context.addIssue({ code: 'custom', path: ['drafts', index, 'id'], message: 'Identifiant de brouillon dupliqué.' });
+    }
+    seen.add(draft.id);
+  });
+});
+
 export type MarketChatGptProductDraft = z.infer<typeof marketChatGptProductDraftSchema>;
+export type MarketChatGptEncryptedDraft = z.infer<typeof marketChatGptEncryptedDraftSchema>;
 export type MarketChatGptProductInbox = z.infer<typeof marketChatGptProductInboxSchema>;
