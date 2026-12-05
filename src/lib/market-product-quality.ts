@@ -26,7 +26,7 @@ type CategoryQualityInput = {
 };
 
 const SHIPPING_COST_COPY = /\b(?:frais|co[uû]t|tarif)\s+(?:de\s+)?(?:transport|livraison)\b|\b(?:transport|livraison)\s*:\s*(?:\d|à\s+confirmer)/iu;
-const TECHNICAL_CATALOG = /\b(?:informatique|bureautique|electronique|électronique|équipement|equipement|electromenager|électroménager|solaire|ordinateur|téléphone|telephone|caméra|camera|outillage|agriculture|maintenance)\b/iu;
+const TECHNICAL_CATALOG = /\b(?:informatique|bureautique|electroniques?|électroniques?|équipements?|equipements?|electromenagers?|électroménagers?|solaires?|ordinateurs?|téléphones?|telephones?|caméras?|cameras?|outillage|agriculture|maintenance)\b/iu;
 
 /**
  * Détecte des problèmes éditoriaux objectifs pour aider l'équipe à relire le
