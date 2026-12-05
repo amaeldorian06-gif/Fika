@@ -26,7 +26,7 @@ type CategoryQualityInput = {
 };
 
 const SHIPPING_COST_COPY = /\b(?:frais|co[uû]t|tarif)\s+(?:de\s+)?(?:transport|livraison)\b|\b(?:transport|livraison)\s*:\s*(?:\d|à\s+confirmer)/iu;
-const TECHNICAL_CATALOG = /\b(?:informatique|bureautique|electroniques?|électroniques?|équipements?|equipements?|electromenagers?|électroménagers?|solaires?|ordinateurs?|téléphones?|telephones?|caméras?|cameras?|outillage|agriculture|maintenance)\b/iu;
+const TECHNICAL_CATALOG = /\b(?:informatique|bureautique|electroniques?|equipements?|electromenagers?|solaires?|ordinateurs?|telephones?|cameras?|outillage|agriculture|maintenance)\b/i;
 
 /**
  * Détecte des problèmes éditoriaux objectifs pour aider l'équipe à relire le
@@ -80,7 +80,9 @@ export function getMarketProductQualityIssues(
     });
   }
 
-  const technicalContext = [product.name, product.categoryName, product.subcategoryName ?? ''].join(' ');
+  const technicalContext = [product.name, product.categoryName, product.subcategoryName ?? ''].join(' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
   if (TECHNICAL_CATALOG.test(technicalContext) && product.specs.length === 0) {
     issues.push({
       code: 'missing-technical-specs',
