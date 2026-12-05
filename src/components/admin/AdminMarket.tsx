@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2, ChevronDown, ChevronUp, ImagePlus, Layers, Loader2, Pencil, Plus, Search, ShoppingCart, Store, Tag, Trash2, Truck, X,
+  CheckCircle2, ChevronDown, ChevronUp, ImagePlus, Layers, Loader2, Pencil, Plus, Search, ShoppingCart, Sparkles, Store, Tag, Trash2, Truck, X,
 } from 'lucide-react';
 import { EmptyState } from './AdminShell';
 import { Link } from '../../router';
@@ -156,7 +156,7 @@ const emptyProduct = {
   productId: '', name: '', reference: '', categoryId: '', subcategoryId: '', supplierId: '',
   description: '', shortDescription: '', brand: '', tags: '', sourcingType: '',
   priceSale: '', supplierPrice: '', estimatedLandedCost: '',
-  delayLabel: '', availability: 'PREORDER', active: true, archived: false, popular: false,
+  delayLabel: '', availability: 'PREORDER', active: false, archived: false, popular: false,
   images: '', specs: '',
 };
 
@@ -192,7 +192,7 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
     active: product.active, archived: product.archived, popular: product.popular,
     images: product.images.join('\n'),
     specs: product.specs.map((s) => s.label + ': ' + s.value).join('\n'),
-  } : { ...emptyProduct, categoryId: categories[0]?.id ?? '' });
+  } : { ...emptyProduct, categoryId: categories[0]?.id ?? '', ...(initialDraft ?? {}) });
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [imgUploading, setImgUploading] = useState(false);
@@ -204,7 +204,7 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
   const hasMarginEstimate = Number(form.priceSale) > 0 && form.estimatedLandedCost.trim() !== '';
   const publishChecks = [
     { label: 'Nom et référence renseignés', ok: form.name.trim().length >= 2 && form.reference.trim().length > 0 },
-    { label: 'Catégorie sélectionnée', ok: !!form.categoryId },
+    { label: 'Catégorie sélectionnée', ok: !!form.categoryId },\n    { label: 'Prix de vente fixé (au moins 100 FCFA)', ok: Number(form.priceSale) >= 100 },
     { label: 'Description courte', ok: form.shortDescription.trim().length > 0 },
     { label: 'Au moins une photo', ok: images.length > 0 },
     { label: 'Délai renseigné pour une précommande', ok: form.availability !== 'PREORDER' || form.delayLabel.trim().length > 0 },
@@ -445,8 +445,8 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
                   <p className="text-xs text-slate-500 mt-1">Les coûts fournisseur restent internes et ne sont jamais présentés au client.</p>
                 </div>
                 <div className="grid sm:grid-cols-3 gap-4">
-                  <Field label="Prix de vente (FCFA)" htmlFor="p-price" required>
-                    <Input id="p-price" type="number" min={100} value={form.priceSale} onChange={(e) => set('priceSale', e.target.value)} required placeholder="Ex. 25 000" />
+                  <Field label="Prix de vente (FCFA)" htmlFor="p-price" hint="À fixer avant publication">
+                    <Input id="p-price" type="number" min={0} value={form.priceSale} onChange={(e) => set('priceSale', e.target.value)} required={form.active} placeholder="À définir" />
                   </Field>
                   <Field label="Prix fournisseur (FCFA)" htmlFor="p-supprice" hint="Interne">
                     <Input id="p-supprice" type="number" min={0} value={form.supplierPrice} onChange={(e) => set('supplierPrice', e.target.value)} />
@@ -710,7 +710,7 @@ function CollectionDialog({ collection, products, onCreated, onChanged, onClose 
 export function AdminMarketCatalog() {
   const { data, loading, loadError, reload } = useAsync(fetchMarketCatalogAdmin, []);
   const { data: collections, reload: reloadCollections } = useAsync(fetchMarketCollections, []);
-  const [dialog, setDialog] = useState<'product' | 'category' | 'supplier' | null>(null);
+  const [dialog, setDialog] = useState<'product' | 'import' | 'category' | 'supplier' | null>(null);\n  const [productInitialDraft, setProductInitialDraft] = useState<ProductForm | null>(null);
   const [editing, setEditing] = useState<MarketProductDto | null>(null);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState('');
@@ -910,9 +910,14 @@ export function AdminMarketCatalog() {
             <h2 id="market-admin-products" className="font-heading text-xl font-extrabold text-slate-900">Produits <span className="text-sm font-semibold text-slate-400">({products.length})</span></h2>
             <p className="mt-1 text-xs text-brand-text-muted">Recherchez, filtrez et mettez à jour les fiches produits.</p>
           </div>
-          <Button size="sm" onClick={() => { setEditing(null); setDialog('product'); }} className="shrink-0">
-            <Plus className="mr-1 h-4 w-4" /> Nouveau produit
-          </Button>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Button size="sm" variant="outline" onClick={() => setDialog('import')}>
+              <Sparkles className="mr-1 h-4 w-4" /> Importer avec l’IA
+            </Button>
+            <Button size="sm" onClick={() => { setEditing(null); setProductInitialDraft(null); setDialog('product'); }}>
+              <Plus className="mr-1 h-4 w-4" /> Nouveau produit
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
