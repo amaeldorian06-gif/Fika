@@ -13,6 +13,7 @@ import {
   listMarketCollections, saveMarketCollection, deleteMarketCollection,
   saveMarketCollectionItem, removeMarketCollectionItem, moveMarketCollectionItem,
 } from './routes/admin-market';
+import { assistMarketProduct } from './routes/market-product-assist';
 import { handleRecordPayment, handleReviewPayment } from './routes/admin-payments';
 import { addCustomerNote, getCustomerProfile, getCustomers, mergeCustomers, updateCustomer } from './routes/admin-customers';
 import { getFinancesSummary } from './routes/admin-finances';
