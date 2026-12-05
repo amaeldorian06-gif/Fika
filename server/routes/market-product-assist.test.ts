@@ -47,7 +47,7 @@ afterEach(() => {
 describe('assistant de préparation des fiches Fika Market avec Ollama Cloud', () => {
   it('appelle Ollama Cloud avec Gemma 4 et valide le JSON côté serveur', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(
-      JSON.stringify({ output_text: '```json\\n' + JSON.stringify(validDraft) + '\\n```' }),
+      JSON.stringify({ output_text: JSON.stringify(validDraft) }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     ));
     vi.stubGlobal('fetch', fetchMock);
