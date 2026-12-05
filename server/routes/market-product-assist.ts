@@ -44,6 +44,52 @@ const fail = (status: number, message: string): RouteResult => ({
   body: { ok: false, message },
 });
 
+function normalizeSourceText(value: string): string {
+  return value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('fr').replace(/\\s+/g, ' ').trim();
+}
+
+function sourceContains(source: string, candidate: string | null): boolean {
+  return !!candidate && normalizeSourceText(source).includes(normalizeSourceText(candidate));
+}
+
+type PriceField = 'supplierPrice' | 'transportCost' | 'otherImportCosts' | 'priceSale';
+
+const PRICE_LABELS: Record<PriceField, RegExp> = {
+  supplierPrice: /\\b(?:prix|co[uû]t)\\s*(?:du\\s*)?(?:fournisseur|d['’ ]?achat)\\b|\\b(?:supplier|vendor)\\s*(?:price|cost)\\b|\\bwholesale\\s*price\\b/iu,
+  transportCost: /\\b(?:transport|exp[eé]dition|livraison|shipping|freight|logistique)\\b/iu,
+  otherImportCosts: /\\b(?:douane|taxe|droits?\\s+d['’ ]?importation|frais?\\s+d['’ ]?importation|frais?\\s+(?:annexes|suppl[eé]mentaires)|customs|import\\s+dut(?:y|ies)|other\\s+fees)\\b/iu,
+  priceSale: /\\b(?:prix\\s+(?:de\\s+vente|public|d[eé]tail)|tarif\\s+(?:public|client)|retail\\s+price|selling\\s+price|sale\\s+price)\\b/iu,
+};
+
+/**
+ * Un prix n'est accepté que si le montant exact apparaît avec une devise XAF
+ * et qu'un libellé du même segment identifie sa nature. Les devises étrangères
+ * ne sont pas converties implicitement : le modèle de données stocke des FCFA.
+ */
+function hasLabeledXafAmount(source: string, value: number, field: PriceField): boolean {
+  const moneyPattern = /(?:([0-9][0-9\\s.,]*)\\s*(?:F\\s*CFA|FCFA|CFA|XAF)|(?:F\\s*CFA|FCFA|CFA|XAF)\\s*([0-9][0-9\\s.,]*))/giu;
+  for (const match of source.matchAll(moneyPattern)) {
+    const rawAmount = match[1] ?? match[2] ?? '';
+    const parsedAmount = Number(rawAmount.replace(/[^0-9]/g, ''));
+    if (!Number.isSafeInteger(parsedAmount) || parsedAmount !== value) continue;
+
+    const index = match.index ?? 0;
+    const priorBoundaries = ['\\n', ';', '|', '•', '.'];
+    const segmentStart = Math.max(-1, ...priorBoundaries.map((boundary) => source.lastIndexOf(boundary, index - 1))) + 1;
+    const prefix = source.slice(segmentStart, index);
+    const labels: { field: PriceField; index: number }[] = [];
+    for (const [labelField, pattern] of Object.entries(PRICE_LABELS) as [PriceField, RegExp][]) {
+      const globalPattern = new RegExp(pattern.source, 'giu');
+      for (const labelMatch of prefix.matchAll(globalPattern)) {
+        labels.push({ field: labelField, index: labelMatch.index ?? 0 });
+      }
+    }
+    labels.sort((a, b) => b.index - a.index);
+    if (labels[0]?.field === field) return true;
+  }
+  return false;
+}
+
 const assistInput = z.object({
   sourceText: z.string().trim().min(8, 'Ajoutez les informations du fournisseur.').max(12000),
 });
@@ -203,20 +249,50 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
     const draft = outputSchema.data;
     if (!allowedCategoryIds.includes(draft.categoryId)) draft.categoryId = '';
 
-    // Les prix ne sont recevables que si la source contient un montant explicitement
-    // associé à une devise. Les capacités techniques (kVA, litres, kg) ne sont pas des prix.
-    const hasExplicitCurrencyAmount = /(?:\\d[\\d\\s.,]*\\s*(?:F\\s*CFA|FCFA|CFA|XAF|EUR|USD|€|\\$)|(?:F\\s*CFA|FCFA|CFA|XAF|EUR|USD|€|\\$)\\s*\\d[\\d\\s.,]*)/i.test(parsed.data.sourceText);
-    if (!hasExplicitCurrencyAmount) {
+    // N'accepter les entités commerciales que si leur nom apparaît réellement dans la source.
+    if (!sourceContains(parsed.data.sourceText, draft.brand)) draft.brand = null;
+    if (!sourceContains(parsed.data.sourceText, draft.supplierName)) draft.supplierName = null;
+    if (!sourceContains(parsed.data.sourceText, draft.originCountry)) draft.originCountry = null;
+
+    // Une preuve doit être un extrait littéral de la source, pas une paraphrase
+    // que le modèle pourrait avoir inventée.
+    draft.evidence = draft.evidence.filter((item) => sourceContains(parsed.data.sourceText, item));
+
+    // Les prix doivent être explicitement associés à leur libellé et exprimés en
+    // FCFA/XAF. Un montant fournisseur ne peut jamais justifier un faux transport
+    // ou un faux prix de vente.
+    if (draft.supplierPrice == null || !hasLabeledXafAmount(parsed.data.sourceText, draft.supplierPrice, 'supplierPrice')) {
       draft.supplierPrice = null;
+    }
+    if (draft.transportCost == null || !hasLabeledXafAmount(parsed.data.sourceText, draft.transportCost, 'transportCost')) {
       draft.transportCost = null;
+    }
+    if (draft.otherImportCosts == null || !hasLabeledXafAmount(parsed.data.sourceText, draft.otherImportCosts, 'otherImportCosts')) {
       draft.otherImportCosts = null;
-      draft.estimatedLandedCost = null;
+    }
+    if (draft.priceSale == null || !hasLabeledXafAmount(parsed.data.sourceText, draft.priceSale, 'priceSale')) {
       draft.priceSale = null;
     }
 
-    // Le coût rendu exige un prix fournisseur, un transport et les autres frais connus.
-    if (draft.supplierPrice == null || draft.transportCost == null || draft.otherImportCosts == null) {
-      draft.estimatedLandedCost = null;
+    // Le coût rendu est calculé côté serveur uniquement à partir des trois coûts
+    // explicitement vérifiés ; il n'est jamais repris tel quel du modèle.
+    draft.estimatedLandedCost = draft.supplierPrice != null
+      && draft.transportCost != null
+      && draft.otherImportCosts != null
+      ? draft.supplierPrice + draft.transportCost + draft.otherImportCosts
+      : null;
+
+    const addMissingInfo = (message: string) => {
+      if (!draft.missingInfo.some((item) => normalizeSourceText(item) === normalizeSourceText(message))) {
+        draft.missingInfo.push(message);
+      }
+    };
+    if (draft.supplierPrice == null) addMissingInfo('Prix fournisseur en FCFA/XAF non vérifiable dans la source.');
+    if (draft.transportCost == null) addMissingInfo('Coût du transport en FCFA/XAF à confirmer.');
+    if (draft.otherImportCosts == null) addMissingInfo('Autres frais d’approvisionnement ou de douane à confirmer.');
+    if (draft.priceSale == null) addMissingInfo('Prix de vente à définir ou à confirmer.');
+    if (/\\b(?:USD|EUR|CNY|RMB|\\$|€|¥)\\b/i.test(parsed.data.sourceText)) {
+      addMissingInfo('La source contient une devise étrangère : conversion en FCFA à effectuer séparément avec un taux daté.');
     }
     return { status: 200, body: { ok: true, draft } };
   } catch (error) {
