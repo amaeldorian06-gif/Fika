@@ -64,7 +64,8 @@ function encryptDraft(draft: MarketChatGptProductDraft) {
 describe('market ChatGPT encrypted product inbox', () => {
   it('accepts an optional positive integer suggested price only', () => {
     expect(marketChatGptProductDraftSchema.safeParse(validDraft).success).toBe(true);
-    const { suggestedPrice: _suggestedPrice, ...legacyDraft } = validDraft;
+    const legacyDraft = { ...validDraft };
+    Reflect.deleteProperty(legacyDraft, 'suggestedPrice');
     expect(marketChatGptProductDraftSchema.safeParse(legacyDraft).success).toBe(true);
     expect(marketChatGptProductDraftSchema.safeParse({ ...validDraft, suggestedPrice: -1 }).success).toBe(false);
     expect(marketChatGptProductDraftSchema.safeParse({ ...validDraft, suggestedPrice: 12000.5 }).success).toBe(false);
