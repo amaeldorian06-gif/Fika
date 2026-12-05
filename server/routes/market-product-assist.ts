@@ -205,11 +205,20 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
     });
 
     if (!response.ok) {
-      return fail(502, response.status === 429
-        ? 'Limite temporaire ou crédits Ollama épuisés. Vérifiez votre consommation puis réessayez.'
-        : response.status === 401 || response.status === 403
-          ? 'Authentification Ollama refusée. Vérifiez la variable secrète OLLAMA_API_KEY.'
-          : 'Ollama n’a pas pu analyser cette source. Vérifiez le modèle et la configuration puis réessayez.');
+      const message = response.status === 429
+        ? 'Limite temporaire Ollama atteinte. Attendez avant de réessayer.'
+        : response.status === 402
+          ? 'Ollama a refusé la requête pour un problème de crédits ou de facturation. Vérifiez le solde de votre compte.'
+          : response.status === 401 || response.status === 403
+            ? 'Authentification Ollama refusée. Vérifiez la variable secrète OLLAMA_API_KEY et ses droits.'
+            : response.status === 404
+              ? 'Le modèle configuré est introuvable sur Ollama Cloud. Vérifiez OLLAMA_MODEL.'
+              : response.status === 502
+                ? 'Ollama Cloud ne parvient pas à joindre le modèle pour le moment. Réessayez plus tard.'
+                : response.status === 400
+                  ? 'Ollama a refusé le format de la requête. Vérifiez la configuration du modèle.'
+                  : `Ollama a répondu avec une erreur HTTP ${response.status}. Réessayez plus tard.`;
+      return fail(502, message);
     }
 
     const payload = await response.json() as {
