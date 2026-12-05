@@ -66,7 +66,7 @@ export function MarketProductPage({ slug }: { slug: string }) {
     <div className="max-w-xl mx-auto px-5 py-20 text-center">
       <h1 className="font-heading text-2xl font-bold">Produit introuvable</h1>
       <p className="text-brand-text-muted mt-3">Ce produit n’est plus au catalogue.</p>
-      <Button asChild className="mt-6"><Link to="/boutique/tous">Voir tous les produits</Link></Button>
+      <Button asChild className="mt-6"><Link to="/boutique">Retour à la boutique</Link></Button>
     </div>
   );
 
