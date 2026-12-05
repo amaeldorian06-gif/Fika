@@ -65,7 +65,7 @@ describe('assistant de préparation des fiches Fika Market avec Ollama Cloud', (
     expect(init?.method).toBe('POST');
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ollama-test-key');
 
-    const request = JSON.parse(String(init.body)) as Record<string, unknown>;
+    const request = JSON.parse(String(init?.body)) as Record<string, unknown>;
     expect(request.model).toBe('gemma4:31b');
     expect(request.temperature).toBe(0);
     expect(request).toHaveProperty('instructions');
