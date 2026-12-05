@@ -84,6 +84,33 @@ describe('assistant de préparation des fiches Fika Market avec Ollama Cloud', (
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('neutralise tous les prix inventés lorsque la source ne contient aucun montant monétaire', async () => {
+    const hallucinatedDraft = {
+      ...validDraft,
+      supplierPrice: 125000,
+      transportCost: 15000,
+      otherImportCosts: 5000,
+      estimatedLandedCost: 145000,
+      priceSale: 175000,
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ output_text: JSON.stringify(hallucinatedDraft) }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )));
+
+    const result = await assistMarketProduct({
+      sourceText: 'Humidimètres numériques pour céréales. Clients visés : commerçants de céréales et producteurs. Utilité : vérifier l’humidité avant le stockage. À valider : méthode de contrôle et prix acceptable.',
+    });
+
+    expect(result.status).toBe(200);
+    const draft = (result.body as { draft: typeof validDraft }).draft;
+    expect(draft.supplierPrice).toBeNull();
+    expect(draft.transportCost).toBeNull();
+    expect(draft.otherImportCosts).toBeNull();
+    expect(draft.estimatedLandedCost).toBeNull();
+    expect(draft.priceSale).toBeNull();
+  });
+
   it('rejette une réponse qui ne contient pas un objet JSON exploitable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ output_text: 'Je ne peux pas produire cette fiche.' }),
