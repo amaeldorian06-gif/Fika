@@ -186,6 +186,27 @@ describe('assistant de préparation des fiches Fika Market avec Ollama Cloud', (
     expect(draft.missingInfo).toContain('La source contient une devise étrangère : conversion en FCFA à effectuer séparément avec un taux daté.');
   });
 
+  it('explique un refus de facturation Ollama sans exposer de détails sensibles', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: 'payment required' }),
+      { status: 402, headers: { 'Content-Type': 'application/json' } },
+    )));
+    const result = await assistMarketProduct({ sourceText: 'Lampe solaire rechargeable pour éclairage.' });
+    expect(result.status).toBe(502);
+    expect(result.body).toMatchObject({ ok: false });
+    expect(String(result.body.message)).toContain('crédits ou de facturation');
+  });
+
+  it('distingue un identifiant de modèle introuvable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: 'model not found' }),
+      { status: 404, headers: { 'Content-Type': 'application/json' } },
+    )));
+    const result = await assistMarketProduct({ sourceText: 'Lampe solaire rechargeable pour éclairage.' });
+    expect(result.status).toBe(502);
+    expect(String(result.body.message)).toContain('modèle configuré est introuvable');
+  });
+
   it('rejette une réponse qui ne contient pas un objet JSON exploitable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ output_text: 'Je ne peux pas produire cette fiche.' }),
