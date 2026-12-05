@@ -126,7 +126,6 @@ export function MarketHomePage() {
               <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-brand-accent">Parcourir</p>
               <h2 id="market-interests" className="mt-1 font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">Explorez par catégorie</h2>
             </div>
-            <Link to="/boutique/tous" className="shrink-0 text-xs font-bold text-brand-accent hover:underline sm:text-sm">Tout voir <ArrowRight className="inline h-4 w-4" /></Link>
           </div>
           {loading ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -162,7 +161,6 @@ export function MarketHomePage() {
                   <h2 id={"collection-" + collection.slug} className="mt-1 font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">{collection.name}</h2>
                   {collection.description && <p className="mt-1 max-w-xl text-xs text-brand-text-muted sm:text-sm">{collection.description}</p>}
                 </div>
-                <Link to="/boutique/tous" className="shrink-0 text-xs font-bold text-brand-accent hover:underline sm:text-sm">Voir tout <ArrowRight className="inline h-4 w-4" /></Link>
               </div>
               <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8">
                 {collection.products.map((product) => (
@@ -186,7 +184,6 @@ export function MarketHomePage() {
                   <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-brand-accent">Le catalogue</p>
                   <h2 id="market-discover" className="mt-1 font-heading text-xl font-extrabold text-slate-900 sm:text-2xl">À découvrir en ce moment</h2>
                 </div>
-                <Link to="/boutique/tous" className="shrink-0 text-xs font-bold text-brand-accent hover:underline sm:text-sm">Tous les produits <ArrowRight className="inline h-4 w-4" /></Link>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5">
                 {products.slice(0, 8).map((product) => <ProductCard key={product.id} product={product} />)}
