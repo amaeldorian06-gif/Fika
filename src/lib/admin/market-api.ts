@@ -16,6 +16,17 @@ export interface MarketSupplierDto {
   id: string; name: string; contact: string | null; note: string | null; active: boolean;
 }
 
+export interface MarketProductAssistDraft {
+  name: string; shortDescription: string; description: string; brand: string | null;
+  tags: string[]; specs: { label: string; value: string }[]; categoryId: string;
+  sourcingType: 'LOCAL' | 'NATIONAL' | 'IMPORT' | 'PARTNER' | '';
+  originCountry: string | null; supplierName: string | null; supplierPrice: number | null;
+  transportCost: number | null; otherImportCosts: number | null; estimatedLandedCost: number | null;
+  priceSale: number | null; delayLabel: string | null;
+  availability: 'AVAILABLE' | 'PREORDER' | 'UNAVAILABLE';
+  evidence: string[]; missingInfo: string[];
+}
+
 export interface MarketProductDto {
   id: string; reference: string; name: string; slug: string; description: string | null;
   categoryId: string; categoryName: string;
@@ -146,6 +157,11 @@ export interface MarketProductPayload {
   delayLabel?: string;
   availability: MarketAvailability;
   active?: boolean; archived?: boolean; popular?: boolean;
+}
+
+export async function assistMarketProduct(sourceText: string): Promise<MarketProductAssistDraft> {
+  const result = await postJson<{ ok: true; draft: MarketProductAssistDraft }>('/api/admin/market/products/assist', { sourceText });
+  return result.draft;
 }
 
 export async function saveMarketProduct(payload: MarketProductPayload): Promise<{ ok: true }> {

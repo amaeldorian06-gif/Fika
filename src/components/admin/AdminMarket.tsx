@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2, ChevronDown, ChevronUp, ImagePlus, Layers, Loader2, Pencil, Plus, Search, ShoppingCart, Store, Tag, Trash2, Truck, X,
+  CheckCircle2, ChevronDown, ChevronUp, ImagePlus, Layers, Loader2, Pencil, Plus, Search, ShoppingCart, Sparkles, Store, Tag, Trash2, Truck, X,
 } from 'lucide-react';
 import { EmptyState } from './AdminShell';
 import { Link } from '../../router';
@@ -16,8 +16,9 @@ import {
   saveMarketProduct, saveMarketSupplier, confirmMarketPrice, saveMarketBatch, updateMarketBatchStatus,
   updateMarketOrderStatus, uploadProductImage,
   type MarketBatchStatus, type MarketCategoryDto, type MarketCollectionDto, type MarketDeliveryStatus,
-  type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductDto, type MarketProductPayload,
+  type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductAssistDraft, type MarketProductDto, type MarketProductPayload,
   type MarketSupplierDto,
+  assistMarketProduct,
 } from '../../lib/admin/market-api';
 
 /**
@@ -156,7 +157,7 @@ const emptyProduct = {
   productId: '', name: '', reference: '', categoryId: '', subcategoryId: '', supplierId: '',
   description: '', shortDescription: '', brand: '', tags: '', sourcingType: '',
   priceSale: '', supplierPrice: '', estimatedLandedCost: '',
-  delayLabel: '', availability: 'PREORDER', active: true, archived: false, popular: false,
+  delayLabel: '', availability: 'PREORDER', active: false, archived: false, popular: false,
   images: '', specs: '',
 };
 
@@ -173,8 +174,9 @@ function parseSpecs(raw: string): { label: string; value: string }[] {
   }).filter((s) => s.label && s.value).slice(0, 12);
 }
 
-function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
+function ProductDialog({ product, initialDraft, categories, suppliers, onSaved, onClose }: {
   product: MarketProductDto | null;
+  initialDraft?: Partial<ProductForm> | null;
   categories: MarketCategoryDto[];
   suppliers: MarketSupplierDto[];
   onSaved: () => void;
@@ -192,7 +194,7 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
     active: product.active, archived: product.archived, popular: product.popular,
     images: product.images.join('\n'),
     specs: product.specs.map((s) => s.label + ': ' + s.value).join('\n'),
-  } : { ...emptyProduct, categoryId: categories[0]?.id ?? '' });
+  } : { ...emptyProduct, categoryId: categories[0]?.id ?? '', ...(initialDraft ?? {}) });
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [imgUploading, setImgUploading] = useState(false);
@@ -205,6 +207,7 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
   const publishChecks = [
     { label: 'Nom et référence renseignés', ok: form.name.trim().length >= 2 && form.reference.trim().length > 0 },
     { label: 'Catégorie sélectionnée', ok: !!form.categoryId },
+    { label: 'Prix de vente fixé (au moins 100 FCFA)', ok: Number(form.priceSale) >= 100 },
     { label: 'Description courte', ok: form.shortDescription.trim().length > 0 },
     { label: 'Au moins une photo', ok: images.length > 0 },
     { label: 'Délai renseigné pour une précommande', ok: form.availability !== 'PREORDER' || form.delayLabel.trim().length > 0 },
@@ -445,8 +448,8 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
                   <p className="text-xs text-slate-500 mt-1">Les coûts fournisseur restent internes et ne sont jamais présentés au client.</p>
                 </div>
                 <div className="grid sm:grid-cols-3 gap-4">
-                  <Field label="Prix de vente (FCFA)" htmlFor="p-price" required>
-                    <Input id="p-price" type="number" min={100} value={form.priceSale} onChange={(e) => set('priceSale', e.target.value)} required placeholder="Ex. 25 000" />
+                  <Field label="Prix de vente (FCFA)" htmlFor="p-price" hint="À fixer avant publication">
+                    <Input id="p-price" type="number" min={0} value={form.priceSale} onChange={(e) => set('priceSale', e.target.value)} required={form.active} placeholder="À définir" />
                   </Field>
                   <Field label="Prix fournisseur (FCFA)" htmlFor="p-supprice" hint="Interne">
                     <Input id="p-supprice" type="number" min={0} value={form.supplierPrice} onChange={(e) => set('supplierPrice', e.target.value)} />
@@ -707,10 +710,129 @@ function CollectionDialog({ collection, products, onCreated, onChanged, onClose 
   );
 }
 
+function ProductImportAssistant({ categories, suppliers, onUse, onClose }: {
+  categories: MarketCategoryDto[];
+  suppliers: MarketSupplierDto[];
+  onUse: (draft: ProductForm) => void;
+  onClose: () => void;
+}) {
+  const [sourceText, setSourceText] = useState('Fournisseur : Chine\nPrix fournisseur : 8 500 FCFA\nTransport : à confirmer');
+  const [draft, setDraft] = useState<MarketProductAssistDraft | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const analyze = async () => {
+    setError('');
+    setDraft(null);
+    setLoading(true);
+    try {
+      setDraft(await assistMarketProduct(sourceText));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Analyse impossible.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const useDraft = () => {
+    if (!draft) return;
+    const matchedSupplier = draft.supplierName
+      ? suppliers.find((supplier) => supplier.name.trim().toLocaleLowerCase('fr') === draft.supplierName?.trim().toLocaleLowerCase('fr'))
+      : undefined;
+    onUse({
+      ...emptyProduct,
+      productId: '',
+      name: draft.name,
+      reference: 'FK-MKT-' + Date.now().toString().slice(-8),
+      categoryId: draft.categoryId || categories[0]?.id || '',
+      supplierId: matchedSupplier?.id ?? '',
+      description: draft.description,
+      shortDescription: draft.shortDescription,
+      brand: draft.brand ?? '',
+      tags: draft.tags.join(', '),
+      sourcingType: draft.sourcingType,
+      priceSale: draft.priceSale == null ? '' : String(draft.priceSale),
+      supplierPrice: draft.supplierPrice == null ? '' : String(draft.supplierPrice),
+      estimatedLandedCost: draft.estimatedLandedCost == null ? '' : String(draft.estimatedLandedCost),
+      delayLabel: draft.delayLabel ?? '',
+      availability: draft.availability,
+      active: false,
+      archived: false,
+      popular: false,
+      images: '',
+      specs: draft.specs.map((item) => item.label + ': ' + item.value).join('\n'),
+    });
+  };
+
+  const categoryName = categories.find((category) => category.id === draft?.categoryId)?.name;
+
+  return (
+    <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="market-import-title">
+      <div className="bg-[#F8F9FB] rounded-2xl sm:rounded-3xl w-full max-w-3xl max-h-[94vh] overflow-hidden shadow-2xl flex flex-col">
+        <div className="shrink-0 bg-white border-b border-slate-200 px-5 py-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.16em] font-extrabold text-brand-accent">Fika Market · Product Intelligence</p>
+            <h2 id="market-import-title" className="font-heading text-xl font-extrabold text-slate-900 mt-1">Préparer une fiche avec l’IA</h2>
+            <p className="text-xs text-slate-500 mt-1">L’assistant extrait les faits ; vous gardez la décision commerciale.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fermer" className="w-10 h-10 rounded-full border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 flex items-center justify-center">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            Première version : collez le texte d’une annonce, d’un catalogue ou d’un échange fournisseur. Les liens, images et fichiers PDF/Excel ne sont pas encore lus directement.
+          </div>
+          <Field label="Informations source" htmlFor="market-product-source" required hint="Prix, caractéristiques, provenance, transport, délais, variantes…">
+            <Textarea id="market-product-source" rows={8} value={sourceText} onChange={(e) => setSourceText(e.target.value)} maxLength={12000} placeholder="Collez ici les informations reçues du fournisseur…" />
+          </Field>
+          {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">Aucune fiche n’est créée pendant l’analyse.</p>
+            <Button type="button" onClick={() => void analyze()} disabled={loading || sourceText.trim().length < 8}>
+              {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Analyse…</> : <><Sparkles className="mr-2 h-4 w-4" />Analyser la source</>}
+            </Button>
+          </div>
+
+          {draft && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-brand-accent">Résultat provisoire</p>
+                  <h3 className="font-heading font-bold text-lg mt-1">{draft.name || 'Nom du produit non identifié'}</h3>
+                </div>
+                <span className="rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[10px] font-bold text-amber-800">Brouillon uniquement</span>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3 text-sm">
+                <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase font-bold text-slate-500">Catégorie proposée</p><p className="font-semibold mt-1">{categoryName ?? 'À choisir'}</p></div>
+                <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase font-bold text-slate-500">Provenance</p><p className="font-semibold mt-1">{draft.originCountry ?? 'Non précisée'}</p></div>
+                <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase font-bold text-slate-500">Prix fournisseur</p><p className="font-semibold mt-1">{draft.supplierPrice == null ? 'Non fourni' : formatPriceFCFA(draft.supplierPrice)}</p></div>
+                <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase font-bold text-slate-500">Transport</p><p className="font-semibold mt-1">{draft.transportCost == null ? 'À confirmer' : formatPriceFCFA(draft.transportCost)}</p></div>
+                <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase font-bold text-slate-500">Coût rendu</p><p className="font-semibold mt-1">{draft.estimatedLandedCost == null ? 'Indéterminé' : formatPriceFCFA(draft.estimatedLandedCost)}</p></div>
+                <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase font-bold text-slate-500">Prix de vente</p><p className="font-semibold mt-1">{draft.priceSale == null ? 'À décider' : formatPriceFCFA(draft.priceSale)}</p></div>
+              </div>
+              {draft.shortDescription && <p className="text-sm text-slate-700">{draft.shortDescription}</p>}
+              {draft.evidence.length > 0 && <div><p className="text-xs font-bold text-slate-700 mb-2">Informations extraites</p><ul className="list-disc pl-5 space-y-1 text-xs text-slate-600">{draft.evidence.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+              {draft.missingInfo.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-xs font-bold text-amber-900 mb-2">À vérifier ou compléter</p><ul className="list-disc pl-5 space-y-1 text-xs text-amber-900">{draft.missingInfo.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+              {draft.supplierName && <p className="text-xs text-slate-500">Fournisseur identifié dans la source : {draft.supplierName}{suppliers.some((supplier) => supplier.name.toLowerCase() === draft.supplierName?.toLowerCase()) ? ' · correspondance trouvée dans Fika' : ' · à associer manuellement dans la fiche'}</p>}
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <Button type="button" variant="outline" onClick={() => setDraft(null)}>Recommencer</Button>
+                <Button type="button" onClick={useDraft}>Continuer vers la fiche brouillon</Button>
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AdminMarketCatalog() {
   const { data, loading, loadError, reload } = useAsync(fetchMarketCatalogAdmin, []);
   const { data: collections, reload: reloadCollections } = useAsync(fetchMarketCollections, []);
-  const [dialog, setDialog] = useState<'product' | 'category' | 'supplier' | null>(null);
+  const [dialog, setDialog] = useState<'product' | 'import' | 'category' | 'supplier' | null>(null);
+  const [productInitialDraft, setProductInitialDraft] = useState<ProductForm | null>(null);
   const [editing, setEditing] = useState<MarketProductDto | null>(null);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState('');
@@ -910,9 +1032,14 @@ export function AdminMarketCatalog() {
             <h2 id="market-admin-products" className="font-heading text-xl font-extrabold text-slate-900">Produits <span className="text-sm font-semibold text-slate-400">({products.length})</span></h2>
             <p className="mt-1 text-xs text-brand-text-muted">Recherchez, filtrez et mettez à jour les fiches produits.</p>
           </div>
-          <Button size="sm" onClick={() => { setEditing(null); setDialog('product'); }} className="shrink-0">
-            <Plus className="mr-1 h-4 w-4" /> Nouveau produit
-          </Button>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Button size="sm" variant="outline" onClick={() => setDialog('import')}>
+              <Sparkles className="mr-1 h-4 w-4" /> Importer avec l’IA
+            </Button>
+            <Button size="sm" onClick={() => { setEditing(null); setProductInitialDraft(null); setDialog('product'); }}>
+              <Plus className="mr-1 h-4 w-4" /> Nouveau produit
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -1006,9 +1133,9 @@ export function AdminMarketCatalog() {
                             </div>
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 font-extrabold text-slate-800">{formatPriceFCFA(p.priceSale)}</td>
+                        <td className="whitespace-nowrap px-4 py-3 font-extrabold text-slate-800">{p.priceSale > 0 ? formatPriceFCFA(p.priceSale) : 'À fixer'}</td>
                         <td className="whitespace-nowrap px-4 py-3">
-                          <span className={p.estimatedMargin > 0 ? 'font-bold text-emerald-700' : 'font-bold text-red-700'}>{formatPriceFCFA(p.estimatedMargin)}</span>
+                          <span className={p.estimatedMargin > 0 ? 'font-bold text-emerald-700' : 'font-bold text-red-700'}>{p.priceSale > 0 && p.estimatedLandedCost > 0 ? formatPriceFCFA(p.estimatedMargin) : 'À calculer'}</span>
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600">{AVAILABILITY_LABELS[p.availability]}</td>
                         <td className="px-4 py-3">
@@ -1068,13 +1195,23 @@ export function AdminMarketCatalog() {
         )}
       </section>
 
+      {dialog === 'import' && (
+        <ProductImportAssistant
+          categories={categories.filter((category) => !category.parentId && !category.archived)}
+          suppliers={suppliers}
+          onUse={(draft) => { setEditing(null); setProductInitialDraft(draft); setDialog('product'); }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+
       {dialog === 'product' && (
         <ProductDialog
           product={editing}
+          initialDraft={productInitialDraft}
           categories={categories.filter((c) => !c.archived || editing?.categoryId === c.id || editing?.subcategoryId === c.id)}
           suppliers={suppliers}
-          onSaved={() => { setDialog(null); reload(); }}
-          onClose={() => setDialog(null)}
+          onSaved={() => { setDialog(null); setProductInitialDraft(null); reload(); }}
+          onClose={() => { setDialog(null); setProductInitialDraft(null); }}
         />
       )}
 
