@@ -74,7 +74,7 @@ function hasLabeledXafAmount(source: string, value: number, field: PriceField): 
     if (!Number.isSafeInteger(parsedAmount) || parsedAmount !== value) continue;
 
     const index = match.index ?? 0;
-    const priorBoundaries = ['\n', ';', '|', '•', '.'];
+    const priorBoundaries = ['\n', ';', '|', '•'];
     const segmentStart = Math.max(-1, ...priorBoundaries.map((boundary) => source.lastIndexOf(boundary, index - 1))) + 1;
     const prefix = source.slice(segmentStart, index);
     const labels: { field: PriceField; index: number }[] = [];
