@@ -4,7 +4,7 @@ import { prisma } from '../../src/lib/prisma';
 type RouteResult = { status: number; body: Record<string, unknown> };
 
 function parseJsonObject(text: string): unknown | null {
-  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '');
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   try {
     return JSON.parse(cleaned) as unknown;
   } catch {
@@ -125,7 +125,7 @@ export async function assistMarketProduct(body: unknown): Promise<RouteResult> {
     'Choisis categoryId uniquement parmi les identifiants de catégories principales fournis. Si aucun choix n’est défendable, retourne une chaîne vide.',
     'Génère des textes commerciaux concis mais factuels, uniquement à partir des éléments connus. Si le produit lui-même n’est pas identifiable, laisse name, shortDescription et description vides.',
     'Pour availability, utilise PREORDER par défaut lorsque la source ne confirme pas explicitement un stock local Fika.',
-    'Retourne uniquement un objet JSON valide, sans Markdown, sans commentaire et sans texte avant ou après l’objet.', 
+    'Retourne uniquement un objet JSON valide, sans Markdown, sans commentaire et sans texte avant ou après l’objet.',
     'Respecte exactement le schéma JSON fourni ci-dessous. Chaque propriété obligatoire doit être présente ; utilise null ou une chaîne vide lorsque le fait est inconnu.',
     'Schéma JSON obligatoire :',
     JSON.stringify(schema),
