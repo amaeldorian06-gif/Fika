@@ -2,14 +2,20 @@
 
 ## Activation
 
-L'importeur IA est un outil privé du back-office Fika Market. Il utilise l'API OpenAI côté serveur.
+L'importeur IA est un outil privé du back-office Fika Market. Il utilise Ollama Cloud côté serveur.
 
-Configurer la variable secrète suivante dans les environnements Vercel Preview et Production :
+Configurer les variables secrètes suivantes dans les environnements Vercel Preview et Production :
 
-- `OPENAI_API_KEY` : clé API OpenAI du compte qui finance les analyses.
-- `OPENAI_MODEL` (facultatif) : modèle compatible avec Structured Outputs. Valeur par défaut : `gpt-4o-mini`.
+- `OLLAMA_API_KEY` : clé API Ollama, conservée exclusivement côté serveur.
+- `OLLAMA_MODEL` (facultatif) : identifiant du modèle Cloud. Valeur par défaut : `gemma4:31b`.
 
-Ne jamais ajouter la clé au code source ni à une variable préfixée `VITE_`.
+L'endpoint utilisé est `https://ollama.com/v1/responses`. Ne jamais exposer la clé dans le navigateur, dans une variable préfixée `VITE_`, ni dans le dépôt Git.
+
+Ollama Cloud accepte les requêtes Responses stateless, mais ne prend pas en charge les Structured Outputs avec validation native de schéma. Le schéma JSON est donc inclus dans les instructions du modèle ; la réponse reste systématiquement contrôlée par Zod côté serveur avant d'être transmise à l'éditeur.
+
+Documentation officielle :
+- [OpenAI compatibility — accès direct Cloud](https://docs.ollama.com/api/openai-compatibility)
+- [Structured Outputs — limites Cloud](https://docs.ollama.com/capabilities/structured-outputs)
 
 ## Parcours V1
 
@@ -27,3 +33,4 @@ Cette première version accepte du texte collé. L'import direct de pages web, d
 - Une mention de pays ne devient pas automatiquement le nom d'une entreprise fournisseur.
 - Les brouillons peuvent conserver un prix de vente à zéro ; une publication exige au moins 100 FCFA, une description courte, une photo et un délai en précommande.
 - Les coûts fournisseurs et l'assistant restent derrière la session administrateur.
+- Une sortie qui ne respecte pas le schéma attendu est rejetée ; elle ne préremplit pas une fiche.
