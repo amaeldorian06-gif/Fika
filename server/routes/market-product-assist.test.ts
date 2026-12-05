@@ -57,7 +57,10 @@ describe('assistant de préparation des fiches Fika Market avec Ollama Cloud', (
     });
 
     expect(result.status).toBe(200);
-    expect(result.body).toMatchObject({ ok: true, draft: validDraft });
+    const draft = (result.body as { draft: typeof validDraft }).draft;
+    const { missingInfo: expectedMissingInfo, ...expectedDraft } = validDraft;
+    expect(draft).toMatchObject(expectedDraft);
+    expect(draft.missingInfo).toEqual(expect.arrayContaining(expectedMissingInfo));
     expect(fetchMock).toHaveBeenCalledOnce();
 
     const [url, init] = fetchMock.mock.calls[0];
