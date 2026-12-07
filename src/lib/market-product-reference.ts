@@ -22,7 +22,7 @@ function tokenize(value: string): string[] {
 
 function significantWords(value: string): string[] {
   const words = tokenize(value).filter((word) => !STOP_WORDS.has(word) && !/^\d+$/.test(word));
-  return words.length > 0 ? words : tokenize(value).filter((word) => !/^\d+$/.test(word));
+  return words;
 }
 
 const code = (word: string) => word.slice(0, 3).toUpperCase();
