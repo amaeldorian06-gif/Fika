@@ -862,7 +862,8 @@ model MarketSupplier {
 model MarketProduct {
   id                  String                @id @default(cuid())
   slug                String                @unique
-  reference           String                @unique
+  reference           String                @unique // Identifiant catalogue lisible, généré une seule fois
+  draftReference      String?               @unique // Référence opaque du brouillon ChatGPT, pour l'idempotence
   name                String
   categoryId          String
   category            MarketCategory        @relation(fields: [categoryId], references: [id])
@@ -895,6 +896,19 @@ model MarketProduct {
   @@index([categoryId])
   @@index([active])
   @@index([subcategoryId])
+}
+
+// Archive réversible des propositions ChatGPT masquées ou réactivées.
+// Le snapshot JSON permet de les récupérer même si le manifeste source change.
+model MarketProductDraftMask {
+  reference String   @id // référence opaque du manifeste, jamais affichée comme référence catalogue
+  draftId   String   @unique
+  draft     Json
+  masked    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([masked, updatedAt])
 }
 
 // Phase 2 refonte Market : collections éditoriales (Sélection Fika…),
