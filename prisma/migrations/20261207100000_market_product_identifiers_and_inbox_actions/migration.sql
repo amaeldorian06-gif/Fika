@@ -32,13 +32,13 @@ WITH normalized AS (
     ) AS "brandSlug"
   FROM "MarketProduct" p
 ),
-brand_codes AS (
+brand_words AS (
   SELECT
     n."id",
     n."createdAt",
     n."slug",
     (
-      SELECT upper(left(t.word, 3))
+      SELECT t.word
       FROM regexp_split_to_table(n."brandSlug", '-') WITH ORDINALITY AS t(word, ord)
       WHERE t.word <> ALL (ARRAY[
         'a','au','aux','avec','de','des','du','en','et','la','le','les','ou',
@@ -47,8 +47,17 @@ brand_codes AS (
         AND t.word <> ''
       ORDER BY t.ord
       LIMIT 1
-    ) AS "brandCode"
+    ) AS "brandWord"
   FROM normalized n
+),
+brand_codes AS (
+  SELECT
+    b."id",
+    b."createdAt",
+    b."slug",
+    b."brandWord",
+    upper(left(b."brandWord", 3)) AS "brandCode"
+  FROM brand_words b
 ),
 name_codes AS (
   SELECT
@@ -66,7 +75,62 @@ name_codes AS (
         'vos','votre','vous','the','of','and','with','for','from','to','an'
       ]::text[])
         AND t.word <> ''
-        AND t.word !~ '^[0-9]+$'
+        AND t.word !~ '^[0-9]+
+      LIMIT CASE WHEN b."brandCode" IS NOT NULL THEN 2 ELSE 3 END
+    ) AS "nameCodes"
+  FROM brand_codes b
+),
+bases AS (
+  SELECT
+    n."id",
+    n."createdAt",
+    CASE
+      WHEN n."brandCode" IS NOT NULL AND cardinality(n."nameCodes") > 0
+        THEN n."brandCode" || '-' || array_to_string(n."nameCodes", '-')
+      WHEN cardinality(n."nameCodes") > 0
+        THEN array_to_string(n."nameCodes", '-')
+      WHEN n."brandCode" IS NOT NULL
+        THEN n."brandCode"
+      ELSE 'PRO'
+    END AS "base"
+  FROM name_codes n
+),
+ranked AS (
+  SELECT
+    b."id",
+    b."base",
+    row_number() OVER (PARTITION BY b."base" ORDER BY b."createdAt", b."id") AS "ordinal"
+  FROM bases b
+)
+UPDATE "MarketProduct" p
+SET "reference" = CASE
+  WHEN r."ordinal" = 1 THEN r."base"
+  ELSE r."base" || '-' || r."ordinal"::text
+END
+FROM ranked r
+WHERE p."id" = r."id";
+
+CREATE UNIQUE INDEX "MarketProduct_reference_key"
+ON "MarketProduct"("reference");
+
+-- Reversible storage for hidden ChatGPT proposals. The complete, validated
+-- draft snapshot survives changes to the public encrypted manifest.
+CREATE TABLE "MarketProductDraftMask" (
+  "reference" TEXT NOT NULL,
+  "draftId" TEXT NOT NULL,
+  "draft" JSONB NOT NULL,
+  "masked" BOOLEAN NOT NULL DEFAULT true,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "MarketProductDraftMask_pkey" PRIMARY KEY ("reference")
+);
+
+CREATE UNIQUE INDEX "MarketProductDraftMask_draftId_key"
+ON "MarketProductDraftMask"("draftId");
+CREATE INDEX "MarketProductDraftMask_masked_updatedAt_idx"
+ON "MarketProductDraftMask"("masked", "updatedAt");
+
+        AND (b."brandWord" IS NULL OR t.word <> b."brandWord")
       ORDER BY t.ord
       LIMIT CASE WHEN b."brandCode" IS NOT NULL THEN 2 ELSE 3 END
     ) AS "nameCodes"
