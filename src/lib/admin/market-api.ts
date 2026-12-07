@@ -55,8 +55,10 @@ export interface MarketChatGptProductDraftDto {
 }
 
 export interface MarketChatGptProductInboxDto {
-  updatedAt: string;
+  updatedAt: string | null;
   drafts: MarketChatGptProductDraftDto[];
+  maskedDrafts: MarketChatGptProductDraftDto[];
+  warning?: string;
 }
 
 export type MarketCollectionRule = 'MANUAL' | 'NEW_ARRIVALS' | 'PRICE_BELOW';
@@ -147,6 +149,14 @@ export async function importMarketProductDraft(draftId: string, categoryId?: str
   return await postJson('/api/admin/market/product-drafts/import', { draftId, categoryId });
 }
 
+export async function maskMarketProductDraft(draftId: string): Promise<{ ok: true; masked: true; reference: string }> {
+  return await postJson('/api/admin/market/product-drafts/mask', { draftId });
+}
+
+export async function restoreMarketProductDraft(reference: string): Promise<{ ok: true; restored: true; reference: string }> {
+  return await postJson('/api/admin/market/product-drafts/restore', { reference });
+}
+
 export async function fetchMarketOrders(params: { status?: string; q?: string } = {}): Promise<MarketOrderSummaryDto[]> {
   const qs = new URLSearchParams();
   if (params.status) qs.set('status', params.status);
@@ -178,7 +188,7 @@ export async function saveMarketSupplier(payload: { id?: string; name: string; c
 
 export interface MarketProductPayload {
   productId?: string;
-  name: string; reference: string; categoryId: string; subcategoryId?: string | null; supplierId?: string | null;
+  name: string; reference?: string; draftReference?: string; categoryId: string; subcategoryId?: string | null; supplierId?: string | null;
   description?: string; shortDescription?: string; brand?: string; tags?: string[];
   sourcingType?: 'LOCAL' | 'NATIONAL' | 'IMPORT' | 'PARTNER' | null;
   specs?: { label: string; value: string }[];
