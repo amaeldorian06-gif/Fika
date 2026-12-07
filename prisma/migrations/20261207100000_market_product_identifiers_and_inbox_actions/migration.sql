@@ -17,11 +17,11 @@ ON "MarketProduct"("draftReference");
 -- without transient collisions.
 DROP INDEX IF EXISTS "MarketProduct_reference_key";
 
+CREATE TEMP TABLE "_fika_market_product_reference_map" ON COMMIT DROP AS
 WITH normalized AS (
   SELECT
     p."id",
     p."createdAt",
-    p."slug",
     regexp_replace(
       translate(
         lower(coalesce(p."brand", '')),
@@ -31,7 +31,8 @@ WITH normalized AS (
       '[^a-z0-9]+',
       '-',
       'g'
-    ) AS "brandSlug"
+    ) AS "brandSlug",
+    p."slug"
   FROM "MarketProduct" p
 ),
 brand_words AS (
@@ -66,6 +67,7 @@ name_codes AS (
     b."id",
     b."createdAt",
     b."brandCode",
+    b."brandWord",
     ARRAY(
       SELECT upper(left(t.word, 3))
       FROM regexp_split_to_table(b."slug", '-') WITH ORDINALITY AS t(word, ord)
@@ -77,7 +79,9 @@ name_codes AS (
         'vos','votre','vous','the','of','and','with','for','from','to','an'
       ]::text[])
         AND t.word <> ''
-        AND t.word !~ '^[0-9]+
+        AND t.word !~ '^[0-9]+$'
+        AND (b."brandWord" IS NULL OR t.word <> b."brandWord")
+      ORDER BY t.ord
       LIMIT CASE WHEN b."brandCode" IS NOT NULL THEN 2 ELSE 3 END
     ) AS "nameCodes"
   FROM brand_codes b
@@ -96,22 +100,37 @@ bases AS (
       ELSE 'PRO'
     END AS "base"
   FROM name_codes n
-),
-ranked AS (
-  SELECT
-    b."id",
-    b."base",
-    row_number() OVER (PARTITION BY b."base" ORDER BY b."createdAt", b."id") AS "ordinal"
-  FROM bases b
 )
-UPDATE "MarketProduct" p
-SET "reference" = CASE
-  WHEN r."ordinal" = 1 THEN r."base"
-  ELSE r."base" || '-' || r."ordinal"::text
-END
-FROM ranked r
-WHERE p."id" = r."id";
+SELECT "id", "createdAt", "base"
+FROM bases;
 
+-- Resolve collisions globally, including a natural base that happens to look
+-- like another product's numeric suffix. Never depend on row_number alone.
+DO $$
+DECLARE
+  item RECORD;
+  candidate TEXT;
+  suffix INTEGER;
+  used_references TEXT[] := ARRAY[]::TEXT[];
+BEGIN
+  FOR item IN
+    SELECT "id", "base" FROM "_fika_market_product_reference_map"
+    ORDER BY "createdAt", "id"
+  LOOP
+    candidate := item."base";
+    suffix := 2;
+    WHILE candidate = ANY(used_references) LOOP
+      candidate := item."base" || '-' || suffix::text;
+      suffix := suffix + 1;
+    END LOOP;
+
+    UPDATE "MarketProduct"
+    SET "reference" = candidate
+    WHERE "id" = item."id";
+
+    used_references := array_append(used_references, candidate);
+  END LOOP;
+END $$;
 CREATE UNIQUE INDEX "MarketProduct_reference_key"
 ON "MarketProduct"("reference");
 
