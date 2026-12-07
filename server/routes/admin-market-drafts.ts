@@ -272,7 +272,7 @@ export async function importChatGptMarketDraft(body: unknown): Promise<RouteResu
       sourcingType: draft.sourcingType ?? null,
       specs: draft.specs,
       images: draft.images,
-      priceSale: 0,
+      priceSale: draft.suggestedPrice ?? 0,
       supplierPrice: 0,
       estimatedLandedCost: 0,
       delayLabel: draft.delayLabel ?? null,
