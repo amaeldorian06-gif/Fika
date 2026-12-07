@@ -9,6 +9,7 @@ import {
 } from '../../src/lib/market';
 import { nextDocumentNumber, serialTransaction } from '../lib/transaction';
 import { computeLedger, EXPENSE_CATEGORY_LABELS, PAYMENT_METHOD_LABELS, type LedgerPaymentStatus } from '../../src/lib/market-ledger';
+import { generateMarketProductReferenceBase } from '../../src/lib/market-product-reference';
 
 /**
  * API admin Fika Market 2.0 — catalogue, devis, commandes, paiements,
@@ -30,7 +31,8 @@ const specSchema = z.object({ label: z.string().trim().min(1).max(80), value: z.
 const productSchema = z.object({
   productId: z.string().optional(),
   name: z.string().trim().min(2).max(120),
-  reference: z.string().trim().min(2).max(40),
+  reference: z.string().trim().max(40).optional(),
+  draftReference: z.string().trim().regex(/^FKGPT-[A-Z0-9-]{6,34}$/).optional(),
   categoryId: z.string().min(1),
   subcategoryId: z.string().max(60).nullable().optional(), // doit être une sous-catégorie de categoryId
   supplierId: z.string().max(60).nullable().optional(),
@@ -99,7 +101,7 @@ export async function saveMarketProduct(body: unknown): Promise<R> {
     if (d.availability === 'PREORDER' && !d.delayLabel) return fail(400, 'Indiquez un délai estimé pour un produit sur commande.');
   }
   const data = {
-    name: d.name, reference: d.reference, categoryId: d.categoryId, subcategoryId,
+    name: d.name, categoryId: d.categoryId, subcategoryId,
     supplierId: d.supplierId ?? null,
     description: d.description ?? null, shortDescription: d.shortDescription ?? null,
     brand: d.brand ?? null, tags: [...new Set(d.tags)],
@@ -111,25 +113,57 @@ export async function saveMarketProduct(body: unknown): Promise<R> {
   };
   try {
     if (d.productId) {
-      // Le formulaire catalogue ne gère pas les variantes : une mise à jour
-      // sans « variants » préserve celles en base au lieu de les écraser
-      // (perte de données silencieuse corrigée le 13/11).
-      const existing = await prisma.marketProduct.findUnique({ where: { id: d.productId }, select: { variants: true } });
+      // La référence catalogue est immuable après création : un changement de
+      // titre ou de marque ne renumérote jamais un produit déjà référencé.
+      // Les variantes et le lien anti-doublon ChatGPT sont également préservés.
+      const existing = await prisma.marketProduct.findUnique({
+        where: { id: d.productId },
+        select: { variants: true, reference: true, draftReference: true },
+      });
       if (!existing) return fail(404, 'Produit introuvable.');
-      await prisma.marketProduct.update({ where: { id: d.productId }, data: { ...data, variants: (d.variants ?? existing.variants ?? []) as Prisma.InputJsonValue } });
+      await prisma.marketProduct.update({
+        where: { id: d.productId },
+        data: {
+          ...data,
+          reference: existing.reference,
+          draftReference: existing.draftReference,
+          variants: (d.variants ?? existing.variants ?? []) as Prisma.InputJsonValue,
+        },
+      });
       return ok();
     }
-    // slug unique : suffixe incrémenté si pris
+
+    // Référence lisible dérivée du nom (et de la marque si connue).
+    // Un suffixe n'est ajouté qu'en cas de collision réelle en base.
+    const referenceBase = generateMarketProductReferenceBase(d.name, d.brand);
+    let reference = referenceBase;
+    let suffix = 2;
+    while (await prisma.marketProduct.findUnique({ where: { reference }, select: { id: true } })) {
+      if (suffix > 9999) return fail(409, 'Impossible de générer un identifiant unique pour ce produit.');
+      reference = `${referenceBase}-${suffix++}`;
+    }
+
+    // Le slug URL reste distinct de la référence catalogue.
     let slug = slugify(d.name);
     for (let i = 2; i < 50; i++) {
-      const taken = await prisma.marketProduct.findUnique({ where: { slug } });
+      const taken = await prisma.marketProduct.findUnique({ where: { slug }, select: { id: true } });
       if (!taken) break;
       slug = `${slugify(d.name)}-${i}`;
     }
-    await prisma.marketProduct.create({ data: { ...data, variants: d.variants ?? [], slug } });
-    return ok();
+    await prisma.marketProduct.create({
+      data: {
+        ...data,
+        reference,
+        draftReference: d.draftReference ?? null,
+        variants: d.variants ?? [],
+        slug,
+      },
+    });
+    return ok({ reference });
   } catch (e) {
-    if (typeof e === 'object' && e && 'code' in e && e.code === 'P2002') return fail(409, 'Cette référence produit existe déjà.');
+    if (typeof e === 'object' && e && 'code' in e && e.code === 'P2002') {
+      return fail(409, 'Cet identifiant produit est déjà utilisé. Réessayez.');
+    }
     throw e;
   }
 }

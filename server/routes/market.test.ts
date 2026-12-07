@@ -588,6 +588,60 @@ describe('saveMarketProduct : les variantes survivent à une édition catalogue'
       data: expect.objectContaining({ variants: [{ name: 'Couleur', values: ['Noir', 'Blanc'] }] }),
     }));
   });
+
+  it('génère la référence depuis le nom et ignore une référence arbitraire envoyée par le client', async () => {
+    db.marketCategory.findUnique.mockResolvedValue({ id: 'cat-1' });
+    db.marketProduct.findUnique.mockResolvedValue(null);
+    const res = await saveMarketProduct({
+      ...base,
+      name: 'Écouteurs sans fil Bluetooth',
+      reference: 'FK-MKT-999',
+      active: false,
+    });
+    expect(res.status).toBe(200);
+    expect(db.marketProduct.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ reference: 'ECO-FIL-BLU' }),
+    }));
+  });
+
+  it('ajoute un suffixe uniquement lorsqu’une référence existe déjà', async () => {
+    db.marketCategory.findUnique.mockResolvedValue({ id: 'cat-1' });
+    db.marketProduct.findUnique.mockImplementation(async (args: { where?: { reference?: string; slug?: string } }) =>
+      args.where?.reference === 'BON-NUI-SAT' ? { id: 'occupied' } : null,
+    );
+    const res = await saveMarketProduct({
+      ...base,
+      name: 'Bonnet de Nuit Satin',
+      active: false,
+    });
+    expect(res.status).toBe(200);
+    expect(db.marketProduct.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ reference: 'BON-NUI-SAT-2' }),
+    }));
+  });
+
+  it('conserve la référence existante lorsque le nom ou la marque est modifié', async () => {
+    db.marketCategory.findUnique.mockResolvedValue({ id: 'cat-1' });
+    db.marketProduct.findUnique.mockResolvedValue({
+      variants: [],
+      reference: 'ECO-FIL-BLU',
+      draftReference: 'FKGPT-ECO-FIL-BLU-01',
+    });
+    const res = await saveMarketProduct({
+      ...base,
+      productId: 'prod-1',
+      name: 'Écouteurs Bluetooth nouvelle génération',
+      reference: 'AUTRE-CODE',
+      brand: 'Nouvelle marque',
+    });
+    expect(res.status).toBe(200);
+    expect(db.marketProduct.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        reference: 'ECO-FIL-BLU',
+        draftReference: 'FKGPT-ECO-FIL-BLU-01',
+      }),
+    }));
+  });
 });
 
 /* ------------- Rate limit : budget commande vs événements analytics -------------- */

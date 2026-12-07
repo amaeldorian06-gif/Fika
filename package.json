@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "postinstall": "prisma generate",
     "setup:check": "tsx scripts/check-setup.ts",
-    "build:vercel": "prisma generate && vite build",
+    "build:vercel": "prisma generate && vite build && if [ \"$VERCEL_ENV\" = \"production\" ]; then npm run prisma:deploy; else echo \"Skipping database migrations outside production\"; fi",
     "lint": "tsc --noEmit",
     "db:backup": "node prisma/backup-database.mjs"
   },
