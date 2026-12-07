@@ -20,7 +20,7 @@ Fika n'appelle aucun modèle externe pour décider du potentiel d'un produit, an
 - Aucun nom de fournisseur, marque, caractéristique, certification, nombre de ventes, avis ou délai n'est inventé.
 - Le prix fournisseur, les frais de transport et les autres frais restent distincts.
 - Le coût rendu ne peut être calculé que lorsque ses composantes nécessaires sont connues.
-- Le prix public doit être confirmé par le fondateur, jamais déduit automatiquement d'une marge arbitraire.
+- Le prix proposé suit uniquement la formule validée par le fondateur : prix unitaire Alibaba converti en FCFA + 3 000 FCFA. Lors de l'importation explicite d'un brouillon, ce prix est recopié dans `priceSale`; le produit reste inactif jusqu'à validation finale.
 - Une catégorie doit exister et être active avant publication.
 - La disponibilité AVAILABLE implique un stock local effectivement confirmé. Sinon, utiliser PREORDER avec un délai réaliste.
 - Les descriptions publiques ne doivent jamais contenir des frais internes de transport ou d'achat.
