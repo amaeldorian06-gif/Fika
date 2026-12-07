@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Product catalogue references become readable, name-derived identifiers.
 -- ChatGPT's opaque draft reference remains separate for import idempotence.
 ALTER TABLE "MarketProduct" ADD COLUMN "draftReference" TEXT;
@@ -185,3 +187,5 @@ CREATE UNIQUE INDEX "MarketProductDraftMask_draftId_key"
 ON "MarketProductDraftMask"("draftId");
 CREATE INDEX "MarketProductDraftMask_masked_updatedAt_idx"
 ON "MarketProductDraftMask"("masked", "updatedAt");
+
+COMMIT;
