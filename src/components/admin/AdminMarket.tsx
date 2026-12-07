@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2, ChevronDown, ChevronUp, ExternalLink, ImagePlus, Inbox, Layers, Loader2, Pencil, Plus, RefreshCw, Search, ShoppingCart, Store, Tag, Trash2, Truck, X,
+  CheckCircle2, ChevronDown, ChevronUp, ExternalLink, EyeOff, ImagePlus, Inbox, Layers, Loader2, Pencil, Plus, RefreshCw, RotateCcw, Search, ShoppingCart, Store, Tag, Trash2, Truck, X,
 } from 'lucide-react';
 import { EmptyState } from './AdminShell';
 import { Link } from '../../router';
@@ -9,9 +9,10 @@ import { Field, Input, Select, Textarea } from '../forms';
 import { formatPriceFCFA } from '../../lib/pricing';
 import { getMarketProductQualityIssues } from '../../lib/market-product-quality';
 import { AVAILABILITY_LABELS, MARKET_STATUS_LABELS, MARKET_TRANSITIONS, type MarketOrderStatus } from '../../lib/market';
+import { generateMarketProductReferenceBase } from '../../lib/market-product-reference';
 import {
   addMarketCollectionItem, assignMarketItem, deleteMarketCollection, fetchMarketBatches,
-  fetchMarketProductDrafts, importMarketProductDraft,
+  fetchMarketProductDrafts, importMarketProductDraft, maskMarketProductDraft, restoreMarketProductDraft,
   fetchMarketCatalogAdmin, fetchMarketCollections, fetchMarketOrder, fetchMarketOrders,
   fetchMarketOverview, moveMarketCollectionItem, recordMarketPayment, removeMarketCollectionItem,
   reviewMarketPayment, saveMarketCategory, saveMarketCollection, saveMarketDelivery,
@@ -205,7 +206,7 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
   const marginEstimate = Number(form.priceSale || 0) - Number(form.estimatedLandedCost || 0);
   const hasMarginEstimate = Number(form.priceSale) > 0 && form.estimatedLandedCost.trim() !== '';
   const publishChecks = [
-    { label: 'Nom et référence renseignés', ok: form.name.trim().length >= 2 && form.reference.trim().length > 0 },
+    { label: 'Nom et identifiant produit', ok: form.name.trim().length >= 2 },
     { label: 'Catégorie sélectionnée', ok: !!form.categoryId },
     { label: 'Prix de vente fixé (au moins 100 FCFA)', ok: Number(form.priceSale) >= 100 },
     { label: 'Description courte', ok: form.shortDescription.trim().length > 0 },
@@ -269,7 +270,7 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
     try {
       await saveMarketProduct({
         productId: form.productId || undefined,
-        name: form.name.trim(), reference: form.reference.trim(), categoryId: form.categoryId,
+        name: form.name.trim(), categoryId: form.categoryId,
         subcategoryId: form.subcategoryId || null,
         supplierId: form.supplierId || null,
         description: form.description.trim() || undefined,
@@ -341,8 +342,17 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
                   <Field label="Nom du produit" htmlFor="p-name" required error={form.name.trim().length < 2 ? 'Nom requis.' : undefined}>
                     <Input id="p-name" value={form.name} onChange={(e) => set('name', e.target.value)} maxLength={120} required placeholder="Ex. Écouteurs sans fil Bluetooth" />
                   </Field>
-                  <Field label="Référence" htmlFor="p-ref" required hint="Identifiant interne, ex. FK-MKT-001">
-                    <Input id="p-ref" value={form.reference} onChange={(e) => set('reference', e.target.value)} maxLength={40} required placeholder="FK-MKT-001" />
+                  <Field
+                    label="Identifiant Fika"
+                    htmlFor="p-ref"
+                    hint={product ? 'Référence stable : elle ne change pas si le nom du produit évolue.' : 'Généré automatiquement depuis le nom ; un suffixe sera ajouté uniquement en cas de doublon.'}
+                  >
+                    <Input
+                      id="p-ref"
+                      value={product?.reference ?? (form.name.trim() ? generateMarketProductReferenceBase(form.name, form.brand) : '')}
+                      readOnly
+                      placeholder="Généré automatiquement après saisie du nom"
+                    />
                   </Field>
                   <Field label="Catégorie" htmlFor="p-cat" required>
                     <Select id="p-cat" value={form.categoryId} onChange={(e) => {
@@ -710,19 +720,19 @@ function CollectionDialog({ collection, products, onCreated, onChanged, onClose 
   );
 }
 
-function ChatGPTProductInbox({ categories, products, onImported, onEdit }: {
+function ChatGPTProductInbox({ categories, onImported }: {
   categories: MarketCategoryDto[];
-  products: MarketProductDto[];
   onImported: () => void;
-  onEdit: (product: MarketProductDto) => void;
 }) {
   const { data, loading, loadError, reload } = useAsync(fetchMarketProductDrafts, []);
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [tab, setTab] = useState<'PENDING' | 'MASKED'>('PENDING');
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const roots = categories.filter((category) => !category.parentId && category.active && !category.archived);
-  const drafts = data?.drafts ?? [];
-  const waitingCount = drafts.filter((draft) => !draft.existingProductId).length;
+  const drafts = tab === 'PENDING' ? (data?.drafts ?? []) : (data?.maskedDrafts ?? []);
+  const waitingCount = data?.drafts.length ?? 0;
+  const maskedCount = data?.maskedDrafts.length ?? 0;
 
   const importDraft = async (draft: MarketChatGptProductDraftDto) => {
     const categoryId = categoryOverrides[draft.id] ?? draft.categoryId ?? '';
@@ -733,17 +743,44 @@ function ChatGPTProductInbox({ categories, products, onImported, onEdit }: {
     setBusyId(draft.id);
     setNotice(null);
     try {
-      const result = await importMarketProductDraft(draft.id, categoryId);
+      await importMarketProductDraft(draft.id, categoryId);
       setNotice({
         kind: 'success',
-        text: result.alreadyImported
-          ? 'Cette fiche existe déjà dans le catalogue administrateur.'
-          : 'Brouillon créé dans Fika. Il reste masqué : ouvrez-le dans le catalogue pour le compléter.',
+        text: 'Produit intégré au catalogue comme brouillon masqué. La proposition a quitté la file active.',
       });
       onImported();
       reload();
     } catch (error) {
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Importation impossible.' });
+      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Intégration impossible.' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const maskDraft = async (draft: MarketChatGptProductDraftDto) => {
+    setBusyId(draft.id);
+    setNotice(null);
+    try {
+      await maskMarketProductDraft(draft.id);
+      setNotice({ kind: 'success', text: 'Proposition masquée. Elle reste récupérable dans les archives.' });
+      reload();
+    } catch (error) {
+      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Masquage impossible.' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const restoreDraft = async (draft: MarketChatGptProductDraftDto) => {
+    setBusyId(draft.id);
+    setNotice(null);
+    try {
+      await restoreMarketProductDraft(draft.reference);
+      setTab('PENDING');
+      setNotice({ kind: 'success', text: 'Proposition réactivée dans la file active.' });
+      reload();
+    } catch (error) {
+      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Réactivation impossible.' });
     } finally {
       setBusyId(null);
     }
@@ -758,15 +795,33 @@ function ChatGPTProductInbox({ categories, products, onImported, onEdit }: {
           </div>
           <div>
             <h2 id="chatgpt-product-inbox" className="font-heading text-lg font-extrabold text-slate-900">File d’attente ChatGPT</h2>
-            <p className="mt-1 text-xs text-brand-text-muted">Les fiches préparées ici attendent ton intégration. Aucune ne devient visible dans la boutique automatiquement.</p>
+            <p className="mt-1 text-xs text-brand-text-muted">Intégrez les propositions au catalogue ou masquez-les temporairement. Rien n’est publié automatiquement.</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-800">{waitingCount} à intégrer</span>
           <button type="button" onClick={reload} className="rounded-xl border border-brand-border px-3 py-2 text-xs font-bold text-brand-text-muted hover:bg-brand-bg" aria-label="Actualiser la file ChatGPT">
             <RefreshCw className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />Actualiser
           </button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b border-brand-border pb-3">
+        <button
+          type="button"
+          onClick={() => setTab('PENDING')}
+          aria-pressed={tab === 'PENDING'}
+          className={'rounded-xl px-3 py-2 text-xs font-extrabold transition-colors ' + (tab === 'PENDING' ? 'bg-brand-accent text-white' : 'bg-brand-bg text-brand-text-muted hover:bg-brand-bg/70')}
+        >
+          À intégrer · {waitingCount}
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('MASKED')}
+          aria-pressed={tab === 'MASKED'}
+          className={'rounded-xl px-3 py-2 text-xs font-extrabold transition-colors ' + (tab === 'MASKED' ? 'bg-brand-accent text-white' : 'bg-brand-bg text-brand-text-muted hover:bg-brand-bg/70')}
+        >
+          Masqués · {maskedCount}
+        </button>
       </div>
 
       {notice && (
@@ -774,29 +829,31 @@ function ChatGPTProductInbox({ categories, products, onImported, onEdit }: {
           {notice.text}
         </p>
       )}
+      {data?.warning && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          Le canal de nouvelles propositions est indisponible. Les fiches archivées et réactivées restent consultables.
+        </p>
+      )}
       {loading ? <Loading /> : loadError ? <LoadError message={loadError} retry={reload} /> : drafts.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-brand-border-dark bg-brand-bg/50 px-5 py-8 text-center">
           <Inbox className="mx-auto h-6 w-6 text-slate-400" aria-hidden="true" />
-          <p className="mt-2 font-bold text-slate-800">La file est vide pour le moment.</p>
-          <p className="mt-1 text-xs text-brand-text-muted">Les prochaines fiches préparées par ChatGPT apparaîtront ici.</p>
+          <p className="mt-2 font-bold text-slate-800">{tab === 'PENDING' ? 'Aucune proposition à intégrer.' : 'Aucune proposition masquée.'}</p>
+          <p className="mt-1 text-xs text-brand-text-muted">{tab === 'PENDING' ? 'Les prochaines fiches préparées par ChatGPT apparaîtront ici.' : 'Les propositions masquées apparaîtront ici et pourront être réactivées.'}</p>
         </div>
       ) : (
         <div className="grid gap-3 xl:grid-cols-2">
           {drafts.map((draft) => {
-            const existing = draft.existingProductId
-              ? products.find((product) => product.id === draft.existingProductId) ?? null
-              : products.find((product) => product.reference === draft.reference) ?? null;
             const selectedCategory = categoryOverrides[draft.id] ?? draft.categoryId ?? '';
             return (
-              <article key={draft.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+              <article key={draft.reference} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-[10px] font-extrabold uppercase tracking-[0.13em] text-brand-accent">Proposition ChatGPT · {draft.reference}</p>
+                    <p className="text-[10px] font-extrabold uppercase tracking-[0.13em] text-brand-accent">Proposition ChatGPT</p>
                     <h3 className="mt-1 font-heading font-extrabold text-slate-900">{draft.name}</h3>
                     <p className="mt-1 text-xs text-slate-600">{draft.categoryName ?? draft.categorySlug}{draft.subcategoryName ? ' › ' + draft.subcategoryName : ''}</p>
                   </div>
-                  <span className={'shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-extrabold ' + (existing ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800')}>
-                    {existing ? 'Déjà intégré' : 'En attente'}
+                  <span className={'shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-extrabold ' + (tab === 'MASKED' ? 'border-slate-200 bg-slate-100 text-slate-700' : 'border-amber-200 bg-amber-50 text-amber-800')}>
+                    {tab === 'MASKED' ? 'Masqué' : 'En attente'}
                   </span>
                 </div>
                 <p className="mt-3 text-sm font-semibold text-slate-800">{draft.shortDescription}</p>
@@ -840,24 +897,34 @@ function ChatGPTProductInbox({ categories, products, onImported, onEdit }: {
                 )}
 
                 <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-slate-200 pt-3">
-                  {existing ? (
-                    <p className="text-xs text-brand-text-muted">La référence interne permet d’éviter une importation en double.</p>
+                  {tab === 'MASKED' ? (
+                    <>
+                      <p className="text-xs text-brand-text-muted">Cette proposition est conservée dans les archives Fika.</p>
+                      <Button size="sm" disabled={busyId === draft.id} onClick={() => void restoreDraft(draft)}>
+                        {busyId === draft.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-1 h-4 w-4" />}
+                        Réactiver
+                      </Button>
+                    </>
                   ) : (
-                    <label className="min-w-[220px] flex-1 text-xs font-bold text-slate-600">
-                      Catégorie Fika
-                      <Select value={selectedCategory} onChange={(event) => setCategoryOverrides((current) => ({ ...current, [draft.id]: event.target.value }))} className="mt-1 h-10 bg-white">
-                        <option value="">Choisir une catégorie…</option>
-                        {roots.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-                      </Select>
-                    </label>
-                  )}
-                  {existing ? (
-                    <Button size="sm" variant="outline" onClick={() => onEdit(existing)}><Pencil className="mr-1 h-4 w-4" />Ouvrir la fiche</Button>
-                  ) : (
-                    <Button size="sm" disabled={!selectedCategory || busyId === draft.id} onClick={() => void importDraft(draft)}>
-                      {busyId === draft.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
-                      Créer le brouillon masqué
-                    </Button>
+                    <>
+                      <label className="min-w-[220px] flex-1 text-xs font-bold text-slate-600">
+                        Catégorie Fika
+                        <Select value={selectedCategory} onChange={(event) => setCategoryOverrides((current) => ({ ...current, [draft.id]: event.target.value }))} className="mt-1 h-10 bg-white">
+                          <option value="">Choisir une catégorie…</option>
+                          {roots.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                        </Select>
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <Button size="sm" variant="outline" disabled={busyId === draft.id} onClick={() => void maskDraft(draft)}>
+                          {busyId === draft.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <EyeOff className="mr-1 h-4 w-4" />}
+                          Masquer
+                        </Button>
+                        <Button size="sm" disabled={!selectedCategory || busyId === draft.id} onClick={() => void importDraft(draft)}>
+                          {busyId === draft.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
+                          Intégrer
+                        </Button>
+                      </div>
+                    </>
                   )}
                 </div>
               </article>
@@ -865,7 +932,7 @@ function ChatGPTProductInbox({ categories, products, onImported, onEdit }: {
           })}
         </div>
       )}
-      <p className="text-[10px] leading-4 text-brand-text-muted">Le prix conseillé est un simple repère : il n’est jamais appliqué automatiquement. Le prix de vente et les coûts restent à zéro après import. Une fiche conserve le statut « Brouillon / masqué » jusqu’à une action humaine explicite.</p>
+      <p className="text-[10px] leading-4 text-brand-text-muted">Intégrer crée un produit non publié, avec ses prix et coûts réels à zéro. Masquer conserve une copie récupérable ; Réactiver la remet dans la file. La publication reste une décision distincte.</p>
     </section>
   );
 }
@@ -940,12 +1007,7 @@ export function AdminMarketCatalog() {
     <div className="space-y-8">
       {banner}
 
-      <ChatGPTProductInbox
-        categories={categories}
-        products={products}
-        onImported={reload}
-        onEdit={(product) => { setEditing(product); setDialog('product'); }}
-      />
+      <ChatGPTProductInbox categories={categories} onImported={reload} />
 
       {/* Catégories */}
       <section>
