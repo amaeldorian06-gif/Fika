@@ -62,7 +62,7 @@ name_codes AS (
         'a','au','aux','avec','ce','ces','dans','de','des','du','en','et',
         'la','le','les','leur','lui','ma','mais','me','mes','mon','ne','nos',
         'notre','nous','ou','par','pas','pour','que','qui','sa','se','ses',
-        'son','sur','ta','te','tes','toi','ton','tous','tout','un','une',
+        'son','sur','sans','ta','te','tes','toi','ton','tous','tout','un','une',
         'vos','votre','vous','the','of','and','with','for','from','to','an'
       ]::text[])
         AND t.word <> ''
