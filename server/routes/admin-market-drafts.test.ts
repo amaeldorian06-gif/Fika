@@ -137,7 +137,7 @@ describe('file produit ChatGPT — actions réversibles', () => {
     expect(result.body.drafts).toEqual([]);
   });
 
-  it('intègre comme brouillon masqué sans appliquer le prix conseillé ni les coûts', async () => {
+  it('intègre le prix proposé au brouillon masqué sans inventer les coûts', async () => {
     db.marketProductDraftMask.findFirst.mockResolvedValue(null);
     db.marketProduct.findFirst.mockResolvedValue(null);
     db.marketCategory.findUnique.mockResolvedValue({
@@ -154,7 +154,7 @@ describe('file produit ChatGPT — actions réversibles', () => {
     expect(result.status).toBe(200);
     expect(vi.mocked(saveMarketProduct)).toHaveBeenCalledWith(expect.objectContaining({
       draftReference: draft.reference,
-      priceSale: 0,
+      priceSale: 12000,
       supplierPrice: 0,
       estimatedLandedCost: 0,
       active: false,
