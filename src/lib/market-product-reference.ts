@@ -7,7 +7,7 @@ const STOP_WORDS = new Set([
   'elle', 'en', 'et', 'eux', 'il', 'je', 'la', 'le', 'les', 'leur', 'lui',
   'ma', 'mais', 'me', 'meme', 'mes', 'moi', 'mon', 'ne', 'nos', 'notre',
   'nous', 'on', 'ou', 'par', 'pas', 'pour', 'qu', 'que', 'qui', 'sa', 'se',
-  'ses', 'son', 'sur', 'ta', 'te', 'tes', 'toi', 'ton', 'tous', 'tout',
+  'ses', 'son', 'sur', 'sans', 'ta', 'te', 'tes', 'toi', 'ton', 'tous', 'tout',
   'un', 'une', 'vos', 'votre', 'vous', 'the', 'of', 'and', 'with', 'for',
   'from', 'to', 'a', 'an',
 ]);
