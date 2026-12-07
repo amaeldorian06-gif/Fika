@@ -13,7 +13,7 @@ export const marketChatGptProductDraftSchema = z.object({
   categorySlug: z.string().trim().min(2).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   subcategorySlug: z.string().trim().min(2).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).nullable().optional(),
   shortDescription: z.string().trim().min(3).max(160),
-  /** Indicative retail price only; never applied to the real catalogue price. */
+  /** Founder-approved pricing proposal; applied only on explicit draft import, never publication. */
   suggestedPrice: z.number().int().min(1).max(100_000_000).nullable().optional(),
   description: z.string().trim().min(20).max(3000),
   brand: z.string().trim().max(80).nullable().optional(),
