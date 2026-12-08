@@ -155,11 +155,14 @@ export function AdminMarketOverview() {
 
 /* ------------------------------- Catalogue --------------------------------- */
 
+const DEFAULT_DELIVERY_LABEL = 'À confirmer sur WhatsApp';
+const isUnconfirmedDraftValue = (value: string) => /\bà confirmer\b/i.test(value.trim());
+
 const emptyProduct = {
   productId: '', name: '', reference: '', categoryId: '', subcategoryId: '', supplierId: '',
   description: '', shortDescription: '', brand: '', tags: '', sourcingType: '',
   priceSale: '', supplierPrice: '', estimatedLandedCost: '',
-  delayLabel: '', availability: 'PREORDER', active: false, archived: false, popular: false,
+  delayLabel: DEFAULT_DELIVERY_LABEL, availability: 'PREORDER', active: false, archived: false, popular: false,
   images: '', specs: '',
 };
 
@@ -191,7 +194,7 @@ function ProductDialog({ product, categories, suppliers, onSaved, onClose }: {
     brand: product.brand ?? '', tags: product.tags.join(', '), sourcingType: product.sourcingType ?? '',
     priceSale: String(product.priceSale),
     supplierPrice: String(product.supplierPrice), estimatedLandedCost: String(product.estimatedLandedCost),
-    delayLabel: product.delayLabel ?? '', availability: product.availability,
+    delayLabel: product.delayLabel?.trim() || DEFAULT_DELIVERY_LABEL, availability: product.availability,
     active: product.active, archived: product.archived, popular: product.popular,
     images: product.images.join('\n'),
     specs: product.specs.map((s) => s.label + ': ' + s.value).join('\n'),
@@ -844,6 +847,7 @@ function ChatGPTProductInbox({ categories, onImported }: {
         <div className="grid gap-3 xl:grid-cols-2">
           {drafts.map((draft) => {
             const selectedCategory = categoryOverrides[draft.id] ?? draft.categoryId ?? '';
+            const visibleSpecs = draft.specs.filter((spec) => !isUnconfirmedDraftValue(spec.value));
             return (
               <article key={draft.reference} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -861,14 +865,14 @@ function ChatGPTProductInbox({ categories, onImported }: {
                   <div className="mt-3 inline-flex flex-col rounded-xl border border-brand-border bg-white px-3 py-2">
                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-text-muted">Prix conseillé indicatif</span>
                     <span className="text-base font-extrabold text-brand-accent">{formatPriceFCFA(draft.suggestedPrice)}</span>
-                    <span className="text-[10px] text-brand-text-muted">À confirmer avant toute mise en vente</span>
+                    <span className="text-[10px] text-brand-text-muted">Prix indicatif · validation interne requise</span>
                   </div>
                 )}
                 <p className="mt-2 line-clamp-3 whitespace-pre-line text-xs leading-5 text-slate-600">{draft.description}</p>
 
-                {draft.specs.length > 0 && (
+                {visibleSpecs.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">
-                    {draft.specs.slice(0, 4).map((spec) => (
+                    {visibleSpecs.slice(0, 4).map((spec) => (
                       <span key={spec.label} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] text-slate-600">{spec.label} : {spec.value}</span>
                     ))}
                   </div>
