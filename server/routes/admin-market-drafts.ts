@@ -12,6 +12,12 @@ import { saveMarketProduct } from './admin-market';
 type RouteResult = { status: number; body: Record<string, unknown> };
 
 const INBOX_URL = 'https://raw.githubusercontent.com/amaeldorian06-gif/Fika/fika-market-product-inbox/fika-product-drafts/manifest.json';
+const DEFAULT_DELIVERY_LABEL = 'À confirmer sur WhatsApp';
+
+function normalizeDeliveryLabel(value?: string | null): string {
+  const label = value?.trim();
+  return label && !/\bà confirmer\b/i.test(label) ? label : DEFAULT_DELIVERY_LABEL;
+}
 const fail = (status: number, message: string): RouteResult => ({ status, body: { ok: false, message } });
 
 const draftIdSchema = z.object({ draftId: z.string().min(5).max(64) }).strict();
@@ -275,7 +281,7 @@ export async function importChatGptMarketDraft(body: unknown): Promise<RouteResu
       priceSale: draft.suggestedPrice ?? 0,
       supplierPrice: 0,
       estimatedLandedCost: 0,
-      delayLabel: draft.delayLabel ?? null,
+      delayLabel: normalizeDeliveryLabel(draft.delayLabel),
       availability: draft.availability,
       active: false,
       archived: false,
