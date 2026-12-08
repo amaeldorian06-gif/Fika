@@ -137,7 +137,7 @@ describe('file produit ChatGPT — actions réversibles', () => {
     expect(result.body.drafts).toEqual([]);
   });
 
-  it('intègre le prix proposé au brouillon masqué sans inventer les coûts', async () => {
+  it('intègre le prix proposé et normalise le délai provisoire sans inventer les coûts', async () => {
     db.marketProductDraftMask.findFirst.mockResolvedValue(null);
     db.marketProduct.findFirst.mockResolvedValue(null);
     db.marketCategory.findUnique.mockResolvedValue({
@@ -157,6 +157,7 @@ describe('file produit ChatGPT — actions réversibles', () => {
       priceSale: 12000,
       supplierPrice: 0,
       estimatedLandedCost: 0,
+      delayLabel: 'À confirmer sur WhatsApp',
       active: false,
       archived: false,
       popular: false,
