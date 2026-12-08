@@ -44,7 +44,7 @@ const DEFAULT_MARKET_DELIVERY_LABEL = 'À confirmer sur WhatsApp';
 
 function normalizePublicDeliveryLabel(value: string | null): string {
   const label = value?.trim();
-  return label && !/(?:^|\\s)à confirmer\\b/i.test(label) ? label : DEFAULT_MARKET_DELIVERY_LABEL;
+  return label && !label.toLocaleLowerCase('fr').includes('à confirmer') ? label : DEFAULT_MARKET_DELIVERY_LABEL;
 }
 
 /** Projection publique : champs explicitement choisis, coûts exclus. */
