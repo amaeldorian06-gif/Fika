@@ -16,7 +16,7 @@ const DEFAULT_DELIVERY_LABEL = 'À confirmer sur WhatsApp';
 
 function normalizeDeliveryLabel(value?: string | null): string {
   const label = value?.trim();
-  return label && !/\bà confirmer\b/i.test(label) ? label : DEFAULT_DELIVERY_LABEL;
+  return label && !/(?:^|\s)à confirmer\b/i.test(label) ? label : DEFAULT_DELIVERY_LABEL;
 }
 const fail = (status: number, message: string): RouteResult => ({ status, body: { ok: false, message } });
 
