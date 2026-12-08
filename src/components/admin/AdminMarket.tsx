@@ -156,7 +156,7 @@ export function AdminMarketOverview() {
 /* ------------------------------- Catalogue --------------------------------- */
 
 const DEFAULT_DELIVERY_LABEL = 'À confirmer sur WhatsApp';
-const isUnconfirmedDraftValue = (value: string) => /\bà confirmer\b/i.test(value.trim());
+const isUnconfirmedDraftValue = (value: string) => /(?:^|\s)à confirmer\b/i.test(value.trim());
 
 const emptyProduct = {
   productId: '', name: '', reference: '', categoryId: '', subcategoryId: '', supplierId: '',
