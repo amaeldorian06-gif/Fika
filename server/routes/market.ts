@@ -40,6 +40,13 @@ export function checkMarketRate(key: string, limit = 10, windowMs = 60_000): boo
 
 type Spec = { label?: unknown; value?: unknown };
 
+const DEFAULT_MARKET_DELIVERY_LABEL = 'À confirmer sur WhatsApp';
+
+function normalizePublicDeliveryLabel(value: string | null): string {
+  const label = value?.trim();
+  return label && !label.toLocaleLowerCase('fr').includes('à confirmer') ? label : DEFAULT_MARKET_DELIVERY_LABEL;
+}
+
 /** Projection publique : champs explicitement choisis, coûts exclus. */
 function toPublicProduct(p: {
   id: string; slug: string; name: string; reference: string; description: string | null;
@@ -64,7 +71,7 @@ function toPublicProduct(p: {
     description: p.description, shortDescription: p.shortDescription, brand: p.brand,
     tags: Array.isArray(p.tags) ? p.tags.filter((t) => typeof t === 'string').slice(0, 10) : [],
     specs, images, variants,
-    priceSale: p.priceSale, delayLabel: p.delayLabel, availability: p.availability, popular: p.popular,
+    priceSale: p.priceSale, delayLabel: normalizePublicDeliveryLabel(p.delayLabel), availability: p.availability, popular: p.popular,
     createdAt: p.createdAt.toISOString(),
   };
 }
