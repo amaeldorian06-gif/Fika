@@ -8,7 +8,7 @@
 4. Le serveur déchiffre le contenu en mémoire, vérifie le contrat et affiche les fiches au fondateur.
 5. Le fondateur choisit la catégorie puis clique sur « Créer le brouillon masqué ».
 6. Fika crée un vrai `MarketProduct` avec `active=false`, `archived=false`, prix à zéro et sans fournisseur affecté.
-7. Le fondateur modifie la fiche, ajoute les photos nécessaires, renseigne prix et disponibilité, puis publie manuellement.
+9. Le fondateur vérifie les photos, modifie la fiche, renseigne prix et disponibilité, puis publie manuellement.
 
 ## Transport chiffré
 
