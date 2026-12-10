@@ -93,7 +93,8 @@ export async function listChatGptMarketDrafts(): Promise<RouteResult> {
     const activeByReference = new Map<string, MarketChatGptProductDraft>();
     inboxDrafts.forEach((draft) => activeByReference.set(draft.reference, draft));
     stored.filter((item) => !item.masked).forEach((item) => {
-      if (!activeByReference.has(item.reference)) activeByReference.set(item.reference, item.draft);
+      // Le snapshot Fika prime sur le manifeste source après un téléversement.
+      activeByReference.set(item.reference, item.draft);
     });
 
     const maskedReferences = new Set(stored.filter((item) => item.masked).map((item) => item.reference));
