@@ -6,8 +6,10 @@
 2. Chaque fiche est chiffrée avant d'être écrite dans `fika-product-drafts/manifest.json` sur la branche `fika-market-product-inbox`.
 3. Le back-office Fika lit la file via une route protégée par la session administrateur.
 4. Le serveur déchiffre le contenu en mémoire, vérifie le contrat et affiche les fiches au fondateur.
-5. Le fondateur choisit la catégorie puis clique sur « Créer le brouillon masqué ».
-6. Fika crée un vrai `MarketProduct` avec `active=false`, `archived=false`, prix à zéro et sans fournisseur affecté.
+5. Chaque fiche doit inclure les URL HTTPS de ses visuels produit originaux dans `images[]` (jusqu'à 6).
+6. Depuis la file, le fondateur déclenche « Téléverser dans Fika » : le serveur accepte uniquement les domaines Alibaba/AliExpress autorisés, vérifie le type réel et la taille (5 Mo maximum), puis copie les fichiers dans le bucket `market-products`. Les URL Supabase sont conservées dans un snapshot Fika associé à la référence du brouillon.
+7. Le fondateur choisit la catégorie puis clique sur « Intégrer ».
+8. Fika crée un vrai `MarketProduct` avec `active=false`, `archived=false`, prix à zéro et sans fournisseur affecté.
 9. Le fondateur vérifie les photos, modifie la fiche, renseigne prix et disponibilité, puis publie manuellement.
 
 ## Transport chiffré
