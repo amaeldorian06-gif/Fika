@@ -128,6 +128,56 @@ export async function handleServiceRequestFile(req: Request, ip: string): Promis
 }
 
 /**
+ * Rapatrie une image source Alibaba/AliExpress dans le bucket public Fika.
+ * Redirections interdites, domaines autorisés explicitement, taille et MIME vérifiés.
+ */
+export async function uploadRemoteProductImage(sourceUrl: string): Promise<string> {
+  if (!isStorageConfigured()) throw new Error('Stockage Supabase non configuré.');
+  let parsed: URL;
+  try { parsed = new URL(sourceUrl); } catch { throw new Error('URL image invalide.'); }
+  const allowedHosts = ['alicdn.com', 'alibaba.com', 'aliexpress.com', 'aliexpress-media.com'];
+  const allowedHost = allowedHosts.some((host) => parsed.hostname === host || parsed.hostname.endsWith('.' + host));
+  if (parsed.protocol !== 'https:' || !allowedHost || parsed.username || parsed.password || (parsed.port && parsed.port !== '443')) {
+    throw new Error('Source image non autorisée. Utilisez une image Alibaba/AliExpress HTTPS.');
+  }
+
+  const response = await fetch(parsed.toString(), {
+    method: 'GET',
+    redirect: 'error',
+    signal: AbortSignal.timeout(12_000),
+    headers: { Accept: 'image/jpeg,image/png,image/webp' },
+  });
+  if (!response.ok || !response.body) throw new Error('Image source inaccessible.');
+  const declaredLength = Number(response.headers.get('content-length') ?? 0);
+  if (declaredLength > MAX_PRODUCT_IMAGE) throw new Error('Image source supérieure à 5 Mo.');
+
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_PRODUCT_IMAGE) {
+        await reader.cancel();
+        throw new Error('Image source supérieure à 5 Mo.');
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const buffer = Buffer.concat(chunks);
+  const realMime = sniffMime(buffer);
+  if (!realMime || realMime === 'application/pdf') throw new Error('Le fichier source n’est pas une image JPG, PNG ou WebP.');
+  const ext = realMime === 'image/jpeg' ? 'jpg' : realMime === 'image/png' ? 'png' : 'webp';
+  const path = `products/${randomUUID()}.${ext}`;
+  await uploadObject('market-products', path, buffer, realMime);
+  return publicObjectUrl('market-products', path);
+}
+
+/**
  * POST /api/admin/files/product-image — admin. Retourne l'URL publique à
  * enregistrer dans MarketProduct.images (le bucket market-products est public).
  */
