@@ -23,7 +23,7 @@ const storage = vi.hoisted(() => {
 });
 vi.mock('../lib/storage', () => storage);
 
-import { handleServiceRequestFile, handleProductImageUpload, handleDeliveryProofUpload } from './files';
+import { handleServiceRequestFile, handleProductImageUpload, handleDeliveryProofUpload, uploadRemoteProductImage } from './files';
 import { StorageError } from '../lib/storage';
 
 /** Corps multipart minimal (un champ fichier + champs texte). */
@@ -54,7 +54,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   db.serviceRequestFile.create.mockImplementation(async ({ data }) => ({ id: 'file-cuid-123', ...data }));
 });
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe('téléversement — pièces jointes de demande (public)', () => {
   it('503 honnête quand le stockage n’est pas configuré', async () => {
@@ -126,6 +126,26 @@ describe('téléversement — images produit (admin)', () => {
     const res = await handleProductImageUpload(req as never);
     expect(res.status).toBe(200);
     expect(res.body.url).toContain('/object/public/market-products/');
+  });
+
+  it('rapatrie une image Alibaba HTTPS vérifiée vers Supabase', async () => {
+    storage.isStorageConfigured.mockReturnValue(true);
+    storage.uploadObject.mockResolvedValue(undefined);
+    storage.publicObjectUrl.mockReturnValue('https://example.supabase.co/storage/v1/object/public/market-products/products/x.png');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(PNG, {
+      status: 200,
+      headers: { 'content-type': 'image/png', 'content-length': String(PNG.length) },
+    })));
+    const url = await uploadRemoteProductImage('https://sc04.alicdn.com/kf/product.png');
+    expect(url).toContain('/object/public/market-products/');
+    expect(storage.uploadObject).toHaveBeenCalledWith('market-products', expect.stringMatching(/^products\/[0-9a-f-]{36}\.png$/), expect.any(Buffer), 'image/png');
+  });
+
+  it('refuse une source image hors domaines Alibaba/AliExpress autorisés', async () => {
+    storage.isStorageConfigured.mockReturnValue(true);
+    await expect(uploadRemoteProductImage('https://example.com/product.png')).rejects.toThrow('Source image non autorisée');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(storage.uploadObject).not.toHaveBeenCalled();
   });
 
   it('refuse un PDF pour une image produit', async () => {
