@@ -17,7 +17,7 @@ import {
   fetchMarketOverview, moveMarketCollectionItem, recordMarketPayment, removeMarketCollectionItem,
   reviewMarketPayment, saveMarketCategory, saveMarketCollection, saveMarketDelivery,
   saveMarketProduct, saveMarketSupplier, confirmMarketPrice, saveMarketBatch, updateMarketBatchStatus,
-  updateMarketOrderStatus, uploadProductImage,
+  updateMarketOrderStatus, uploadProductImage, uploadChatGptDraftImages,
   type MarketBatchStatus, type MarketCategoryDto, type MarketCollectionDto, type MarketDeliveryStatus,
   type MarketChatGptProductDraftDto, type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductDto, type MarketProductPayload,
   type MarketSupplierDto,
@@ -760,6 +760,25 @@ function ChatGPTProductInbox({ categories, onImported }: {
     }
   };
 
+  const uploadDraftImages = async (draft: MarketChatGptProductDraftDto) => {
+    setBusyId(draft.id);
+    setNotice(null);
+    try {
+      const result = await uploadChatGptDraftImages(draft.id);
+      setNotice({
+        kind: result.failedCount > 0 ? 'error' : 'success',
+        text: result.failedCount > 0
+          ? `${result.uploadedCount} image(s) téléversée(s) dans Fika ; ${result.failedCount} source(s) refusée(s).`
+          : `${result.uploadedCount} image(s) téléversée(s) dans Supabase et associée(s) à la fiche.`,
+      });
+      reload();
+    } catch (error) {
+      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Téléversement des images impossible.' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const maskDraft = async (draft: MarketChatGptProductDraftDto) => {
     setBusyId(draft.id);
     setNotice(null);
@@ -869,6 +888,39 @@ function ChatGPTProductInbox({ categories, onImported }: {
                   </div>
                 )}
                 <p className="mt-2 line-clamp-3 whitespace-pre-line text-xs leading-5 text-slate-600">{draft.description}</p>
+
+                <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Visuels du produit</p>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {draft.images.length > 0 ? `${draft.images.length} image(s) source disponible(s)` : 'Aucune image source jointe à cette fiche.'}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={draft.images.length === 0 || busyId === draft.id}
+                      onClick={() => void uploadDraftImages(draft)}
+                    >
+                      {busyId === draft.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-1 h-4 w-4" />}
+                      Téléverser dans Fika
+                    </Button>
+                  </div>
+                  {draft.images.length > 0 ? (
+                    <div className="mt-3 grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {draft.images.slice(0, 6).map((url, index) => (
+                        <div key={url} className="aspect-square overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                          <img src={url} alt={draft.name + ' — visuel ' + (index + 1)} loading="lazy" className="h-full w-full object-contain" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-[11px] leading-4 text-amber-800">
+                      La prochaine fiche préparée par ChatGPT doit inclure des URL d’images produit originales (Alibaba/AliExpress). Le téléversement ne peut pas créer une image source absente.
+                    </p>
+                  )}
+                </div>
 
                 {visibleSpecs.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">

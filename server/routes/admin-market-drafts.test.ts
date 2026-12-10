@@ -18,13 +18,16 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../../src/lib/prisma', () => ({ prisma: db }));
 vi.mock('./admin-market', () => ({ saveMarketProduct: vi.fn() }));
+vi.mock('./files', () => ({ uploadRemoteProductImage: vi.fn() }));
 
 import { saveMarketProduct } from './admin-market';
+import { uploadRemoteProductImage } from './files';
 import {
   importChatGptMarketDraft,
   listChatGptMarketDrafts,
   maskChatGptMarketDraft,
   restoreChatGptMarketDraft,
+  uploadChatGptMarketDraftImages,
 } from './admin-market-drafts';
 
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -51,12 +54,12 @@ const draft = {
   createdAt: '2026-12-07T18:00:00.000Z',
 };
 
-function encryptedManifest() {
+function encryptedManifest(productDraft = draft) {
   const aesKey = randomBytes(32);
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', aesKey, iv);
   const ciphertext = Buffer.concat([
-    cipher.update(Buffer.from(JSON.stringify(draft), 'utf8')),
+    cipher.update(Buffer.from(JSON.stringify(productDraft), 'utf8')),
     cipher.final(),
   ]);
   const encryptedKey = publicEncrypt({
@@ -68,8 +71,8 @@ function encryptedManifest() {
     schemaVersion: 2,
     updatedAt: '2026-12-07T18:01:00.000Z',
     drafts: [{
-      id: draft.id,
-      createdAt: draft.createdAt,
+      id: productDraft.id,
+      createdAt: productDraft.createdAt,
       encryptedKey: encryptedKey.toString('base64'),
       iv: iv.toString('base64'),
       authTag: cipher.getAuthTag().toString('base64'),
@@ -135,6 +138,41 @@ describe('file produit ChatGPT — actions réversibles', () => {
     const result = await listChatGptMarketDrafts();
     expect(result.status).toBe(200);
     expect(result.body.drafts).toEqual([]);
+  });
+
+  it('téléverse les images dans Supabase et conserve les sources en échec pour une nouvelle tentative', async () => {
+    const twoImageDraft = {
+      ...draft,
+      images: [
+        'https://images.example.com/serum-main.jpg',
+        'https://images.example.com/serum-detail.jpg',
+      ],
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => encryptedManifest(twoImageDraft),
+    }) as unknown as Response));
+    db.marketProductDraftMask.findFirst.mockResolvedValue(null);
+    vi.mocked(uploadRemoteProductImage)
+      .mockResolvedValueOnce('https://storage.example.supabase.co/storage/v1/object/public/market-products/products/main.jpg')
+      .mockRejectedValueOnce(new Error('Image source inaccessible.'));
+
+    const result = await uploadChatGptMarketDraftImages({ draftId: draft.id });
+
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ ok: true, uploadedCount: 1, failedCount: 1 });
+    expect(db.marketProductDraftMask.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { reference: draft.reference },
+      update: expect.objectContaining({
+        masked: false,
+        draft: expect.objectContaining({
+          images: [
+            'https://storage.example.supabase.co/storage/v1/object/public/market-products/products/main.jpg',
+            'https://images.example.com/serum-detail.jpg',
+          ],
+        }),
+      }),
+    }));
   });
 
   it('intègre le prix proposé et normalise le délai provisoire sans inventer les coûts', async () => {

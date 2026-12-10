@@ -143,6 +143,12 @@ export async function fetchMarketProductDrafts(): Promise<MarketChatGptProductIn
   return await getJson<MarketChatGptProductInboxDto>('/api/admin/market/product-drafts');
 }
 
+export async function uploadChatGptDraftImages(draftId: string): Promise<{
+  ok: true; images: string[]; uploadedCount: number; failedCount: number; errors?: string[];
+}> {
+  return await postJson('/api/admin/market/product-drafts/images', { draftId });
+}
+
 export async function importMarketProductDraft(draftId: string, categoryId?: string): Promise<{
   ok: true; imported?: boolean; alreadyImported?: boolean; productId: string; reference: string;
 }> {
