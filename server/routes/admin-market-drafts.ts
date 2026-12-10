@@ -186,25 +186,29 @@ export async function uploadChatGptMarketDraftImages(body: unknown): Promise<Rou
     if (!draft) return fail(404, 'Brouillon introuvable dans la file ChatGPT.');
     if (draft.images.length === 0) return fail(422, 'Cette fiche ne contient aucune URL image source. Ajoutez d’abord des images Alibaba/AliExpress à la proposition.');
 
-    const uploadedImages: string[] = [];
+    const persistedImages: string[] = [];
     const errors: string[] = [];
+    let newlyUploadedCount = 0;
     for (const source of draft.images) {
       if (source.includes('/storage/v1/object/public/market-products/')) {
-        uploadedImages.push(source);
+        persistedImages.push(source);
         continue;
       }
       try {
-        uploadedImages.push(await uploadRemoteProductImage(source));
+        persistedImages.push(await uploadRemoteProductImage(source));
+        newlyUploadedCount += 1;
       } catch (error) {
+        // Keep the original URL so the founder can retry this image later.
+        persistedImages.push(source);
         errors.push(error instanceof Error ? error.message : 'Téléversement impossible.');
       }
     }
 
-    if (uploadedImages.length === 0) {
+    if (newlyUploadedCount === 0 && persistedImages.every((source) => !source.includes('/storage/v1/object/public/market-products/'))) {
       return { status: 502, body: { ok: false, message: errors[0] ?? 'Aucune image n’a pu être téléversée.', errors } };
     }
 
-    const updatedDraft: MarketChatGptProductDraft = { ...draft, images: [...new Set(uploadedImages)].slice(0, 6) };
+    const updatedDraft: MarketChatGptProductDraft = { ...draft, images: [...new Set(persistedImages)].slice(0, 6) };
     await prisma.marketProductDraftMask.upsert({
       where: { reference: draft.reference },
       create: {
@@ -225,7 +229,7 @@ export async function uploadChatGptMarketDraftImages(body: unknown): Promise<Rou
       body: {
         ok: true,
         images: updatedDraft.images,
-        uploadedCount: uploadedImages.length,
+        uploadedCount: newlyUploadedCount,
         failedCount: errors.length,
         ...(errors.length ? { errors } : {}),
       },
