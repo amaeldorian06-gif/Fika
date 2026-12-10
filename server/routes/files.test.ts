@@ -143,8 +143,10 @@ describe('téléversement — images produit (admin)', () => {
 
   it('refuse une source image hors domaines Alibaba/AliExpress autorisés', async () => {
     storage.isStorageConfigured.mockReturnValue(true);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
     await expect(uploadRemoteProductImage('https://example.com/product.png')).rejects.toThrow('Source image non autorisée');
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(storage.uploadObject).not.toHaveBeenCalled();
   });
 
