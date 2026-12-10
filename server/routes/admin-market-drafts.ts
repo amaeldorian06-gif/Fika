@@ -8,6 +8,7 @@ import {
 } from '../../src/lib/market-product-inbox';
 import { decryptMarketChatGptDraft } from '../../src/lib/market-product-inbox-crypto';
 import { saveMarketProduct } from './admin-market';
+import { uploadRemoteProductImage } from './files';
 
 type RouteResult = { status: number; body: Record<string, unknown> };
 
@@ -21,6 +22,7 @@ function normalizeDeliveryLabel(value?: string | null): string {
 const fail = (status: number, message: string): RouteResult => ({ status, body: { ok: false, message } });
 
 const draftIdSchema = z.object({ draftId: z.string().min(5).max(64) }).strict();
+const uploadImagesSchema = draftIdSchema;
 const restoreSchema = z.object({
   reference: z.string().min(8).max(40).regex(/^FKGPT-[A-Z0-9-]{6,34}$/),
 }).strict();
@@ -162,25 +164,96 @@ export async function listChatGptMarketDrafts(): Promise<RouteResult> {
   }
 }
 
+/**
+ * Téléverse les visuels source d'une fiche ChatGPT dans Supabase et conserve
+ * les URL Fika dans son snapshot de file. Aucun produit n'est créé ou publié.
+ */
+export async function uploadChatGptMarketDraftImages(body: unknown): Promise<RouteResult> {
+  const parsed = uploadImagesSchema.safeParse(body);
+  if (!parsed.success) return fail(400, 'Identifiant de brouillon invalide.');
+
+  try {
+    const stored = await prisma.marketProductDraftMask.findFirst({ where: { draftId: parsed.data.draftId } });
+    if (stored?.masked) return fail(409, 'Réactivez cette proposition avant de téléverser ses images.');
+
+    let draft: MarketChatGptProductDraft | undefined;
+    if (stored && !stored.masked) draft = readStoredDraft(stored.draft);
+    if (!draft) {
+      const inbox = await readInbox();
+      draft = inbox.drafts.find((item) => item.id === parsed.data.draftId);
+    }
+    if (!draft) return fail(404, 'Brouillon introuvable dans la file ChatGPT.');
+    if (draft.images.length === 0) return fail(422, 'Cette fiche ne contient aucune URL image source. Ajoutez d’abord des images Alibaba/AliExpress à la proposition.');
+
+    const uploadedImages: string[] = [];
+    const errors: string[] = [];
+    for (const source of draft.images) {
+      if (source.includes('/storage/v1/object/public/market-products/')) {
+        uploadedImages.push(source);
+        continue;
+      }
+      try {
+        uploadedImages.push(await uploadRemoteProductImage(source));
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : 'Téléversement impossible.');
+      }
+    }
+
+    if (uploadedImages.length === 0) {
+      return { status: 502, body: { ok: false, message: errors[0] ?? 'Aucune image n’a pu être téléversée.', errors } };
+    }
+
+    const updatedDraft: MarketChatGptProductDraft = { ...draft, images: [...new Set(uploadedImages)].slice(0, 6) };
+    await prisma.marketProductDraftMask.upsert({
+      where: { reference: draft.reference },
+      create: {
+        reference: draft.reference,
+        draftId: draft.id,
+        draft: updatedDraft as unknown as Prisma.InputJsonValue,
+        masked: false,
+      },
+      update: {
+        draftId: draft.id,
+        draft: updatedDraft as unknown as Prisma.InputJsonValue,
+        masked: false,
+      },
+    });
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        images: updatedDraft.images,
+        uploadedCount: uploadedImages.length,
+        failedCount: errors.length,
+        ...(errors.length ? { errors } : {}),
+      },
+    };
+  } catch (error) {
+    return fail(503, error instanceof Error ? error.message : 'Impossible de téléverser les images de cette proposition.');
+  }
+}
+
 /** Masquage non destructif : le contenu validé est conservé dans la base Fika. */
 export async function maskChatGptMarketDraft(body: unknown): Promise<RouteResult> {
   const parsed = draftIdSchema.safeParse(body);
   if (!parsed.success) return fail(400, 'Identifiant de brouillon invalide.');
 
   try {
+    const stored = await prisma.marketProductDraftMask.findFirst({
+      where: { draftId: parsed.data.draftId },
+    });
     let draft: MarketChatGptProductDraft | undefined;
-    try {
-      const inbox = await readInbox();
-      draft = inbox.drafts.find((item) => item.id === parsed.data.draftId);
-    } catch {
-      // Un item réactivé depuis les archives reste masquable sans le manifeste.
-    }
+    if (stored && !stored.masked) draft = readStoredDraft(stored.draft);
     if (!draft) {
-      const stored = await prisma.marketProductDraftMask.findFirst({
-        where: { draftId: parsed.data.draftId },
-      });
-      if (stored) draft = readStoredDraft(stored.draft);
+      try {
+        const inbox = await readInbox();
+        draft = inbox.drafts.find((item) => item.id === parsed.data.draftId);
+      } catch {
+        // Un item réactivé depuis les archives reste masquable sans le manifeste.
+      }
     }
+    if (!draft && stored) draft = readStoredDraft(stored.draft);
     if (!draft) return fail(404, 'Proposition introuvable dans la file et les archives Fika.');
 
     const imported = await findImportedProduct(draft.reference);
@@ -234,11 +307,14 @@ export async function importChatGptMarketDraft(body: unknown): Promise<RouteResu
     if (stored?.masked) return fail(409, 'Cette proposition est masquée. Réactivez-la avant de l’intégrer.');
 
     let draft: MarketChatGptProductDraft | undefined;
-    try {
-      const inbox = await readInbox();
-      draft = inbox.drafts.find((item) => item.id === parsed.data.draftId);
-    } catch {
-      // L'import d'une proposition réactivée peut s'appuyer sur son snapshot.
+    if (stored && !stored.masked) draft = readStoredDraft(stored.draft);
+    if (!draft) {
+      try {
+        const inbox = await readInbox();
+        draft = inbox.drafts.find((item) => item.id === parsed.data.draftId);
+      } catch {
+        // L'import d'une proposition réactivée peut s'appuyer sur son snapshot.
+      }
     }
     if (!draft && stored) draft = readStoredDraft(stored.draft);
     if (!draft) return fail(404, 'Brouillon introuvable dans la file ChatGPT.');
