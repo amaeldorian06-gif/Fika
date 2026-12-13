@@ -48,7 +48,7 @@ export function getDeliveryPromise(citySlug: string = DEFAULT_CITY_SLUG): string
 }
 
 /**
- * Numéro WhatsApp Fika, confirmé par le fondateur : +237 671 164 936.
+ * Numéro WhatsApp de réception Fika : +237 622 368 790.
  * Une variable VITE_WA_PHONE peut le surcharger par environnement si nécessaire.
  */
 const envPhone = import.meta.env.VITE_WA_PHONE as string | undefined;
@@ -58,7 +58,7 @@ function isValidE164(phone: string): boolean {
 }
 
 export const WHATSAPP_PHONE_E164: string =
-  envPhone && isValidE164(envPhone) ? envPhone : '+237671164936';
+  envPhone && isValidE164(envPhone) ? envPhone : '+237622368790';
 
 /** wa.me exige le numéro sans le préfixe « + ». */
 export const WA_PHONE_DIGITS: string = WHATSAPP_PHONE_E164.replace(/^\+/, '');
