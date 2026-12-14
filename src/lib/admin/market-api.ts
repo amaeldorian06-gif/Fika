@@ -1,9 +1,9 @@
 import { getJson, postJson } from './api';
-import type { MarketAvailability, MarketBatchStatusV2, MarketOrderStatus } from '../market';
+import type { MarketAvailability, MarketOrderStatus } from '../market';
 
 /** Client back-office Fika Market : données serveur uniquement, aucun repli fictif. */
 
-export type MarketBatchStatus = MarketBatchStatusV2;
+export type MarketBatchStatus = 'PLANNED' | 'ORDERED' | 'SHIPPED' | 'RECEIVED' | 'CANCELLED';
 export type MarketDeliveryStatus = 'PENDING' | 'SCHEDULED' | 'IN_TRANSIT' | 'DELIVERED' | 'FAILED';
 export type MarketPaymentMethod = 'MTN_MOMO' | 'ORANGE_MONEY' | 'CASH';
 
@@ -102,37 +102,6 @@ export interface MarketBatchDto {
   supplierId: string | null; supplierName: string | null;
   totalCost: number; note: string | null; expectedAt: string | null; receivedAt: string | null;
   createdAt: string; itemCount: number;
-}
-
-export type MarketAllocationMethod = 'VALUE' | 'QUANTITY' | 'FLAT';
-
-export interface MarketBatchExpenseDto {
-  id: string;
-  label: string;
-  category: string;
-  categoryLabel: string;
-  amount: number;
-  allocationMethod: MarketAllocationMethod;
-}
-
-export interface MarketBatchAllocationDto {
-  batch: { id: string; reference: string; status: MarketBatchStatus; statusLabel: string };
-  expenses: MarketBatchExpenseDto[];
-  expensesTotal: number;
-  applied: boolean;
-  items: {
-    itemId: string;
-    orderNumber: string;
-    productName: string;
-    variantLabel: string | null;
-    quantity: number;
-    unitPrice: number | null;
-    unitCostReal: number | null;
-    value: number;
-    expenseShare: number;
-    expenseSharePerUnit: number;
-    suggestedLandedUnitCost: number;
-  }[];
 }
 
 export interface MarketOverviewDto {
@@ -310,29 +279,6 @@ export async function saveMarketBatch(payload: { reference: string; supplierId?:
 
 export async function updateMarketBatchStatus(batchId: string, to: MarketBatchStatus): Promise<{ ok: true }> {
   return await postJson('/api/admin/market/batches/status', { batchId, to });
-}
-
-export async function fetchMarketBatchAllocation(batchId: string): Promise<MarketBatchAllocationDto> {
-  return await getJson<MarketBatchAllocationDto>('/api/admin/market/batches/' + encodeURIComponent(batchId) + '/allocation');
-}
-
-export async function saveMarketExpense(payload: {
-  batchId: string;
-  label: string;
-  category: 'FREIGHT' | 'INSURANCE' | 'CUSTOMS' | 'CLEARANCE' | 'LOCAL_TRANSPORT' | 'PACKAGING' | 'OTHER';
-  amount: number;
-  allocationMethod: MarketAllocationMethod;
-  note?: string;
-}): Promise<{ ok: true }> {
-  return await postJson('/api/admin/market/expenses', payload);
-}
-
-export async function deleteMarketExpense(expenseId: string): Promise<{ ok: true }> {
-  return await postJson('/api/admin/market/expenses/delete', { expenseId });
-}
-
-export async function applyMarketBatchAllocation(batchId: string): Promise<{ ok: true; itemsUpdated?: number; expensesTotal?: number }> {
-  return await postJson('/api/admin/market/batches/allocation', { batchId });
 }
 
 export async function assignMarketItem(itemId: string, batchId: string | null, unitCostReal: number | null): Promise<{ ok: true }> {

@@ -1998,8 +1998,9 @@ function MarketBatchDetails({ batch }: { batch: MarketBatchDto }) {
     if (applied) reload();
   };
 
+  const costStageComplete = batch.status === 'RECEIVED' || batch.status === 'INSPECTED';
   const canApply = Boolean(
-    data && !data.applied && data.items.length > 0 && data.expensesTotal > 0 &&
+    data && costStageComplete && !data.applied && data.items.length > 0 && data.expensesTotal > 0 &&
     data.items.every((item) => item.unitCostReal != null),
   );
 
@@ -2138,6 +2139,11 @@ function MarketBatchDetails({ batch }: { batch: MarketBatchDto }) {
             {data.applied ? (
               <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">La ventilation a déjà été appliquée. Les articles et dépenses de ce lot sont verrouillés pour éviter tout double comptage.</p>
             ) : (
+              {!costStageComplete && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  La ventilation finale s’active après réception du lot, lorsque le transport, les formalités douanières et les frais locaux sont connus.
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-bg border border-brand-border p-3">
                 <div>
                   <p className="text-sm font-bold">Application définitive</p>
