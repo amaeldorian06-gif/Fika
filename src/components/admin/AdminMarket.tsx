@@ -8,18 +8,20 @@ import { Button } from '../ui';
 import { Field, Input, Select, Textarea } from '../forms';
 import { formatPriceFCFA } from '../../lib/pricing';
 import { getMarketProductQualityIssues } from '../../lib/market-product-quality';
-import { AVAILABILITY_LABELS, MARKET_STATUS_LABELS, MARKET_TRANSITIONS, type MarketOrderStatus } from '../../lib/market';
+import { AVAILABILITY_LABELS, MARKET_BATCH_LABELS, MARKET_BATCH_TRANSITIONS, MARKET_STATUS_LABELS, MARKET_TRANSITIONS, type MarketOrderStatus } from '../../lib/market';
 import { generateMarketProductReferenceBase } from '../../lib/market-product-reference';
 import {
-  addMarketCollectionItem, assignMarketItem, deleteMarketCollection, fetchMarketBatches,
-  fetchMarketProductDrafts, importMarketProductDraft, maskMarketProductDraft, restoreMarketProductDraft,
+  addMarketCollectionItem, applyMarketBatchAllocation, assignMarketItem, deleteMarketCollection, deleteMarketExpense,
+  fetchMarketBatchAllocation, fetchMarketBatches, fetchMarketProductDrafts, importMarketProductDraft,
+  maskMarketProductDraft, restoreMarketProductDraft, saveMarketExpense,
   fetchMarketCatalogAdmin, fetchMarketCollections, fetchMarketOrder, fetchMarketOrders,
   fetchMarketOverview, moveMarketCollectionItem, recordMarketPayment, removeMarketCollectionItem,
   reviewMarketPayment, saveMarketCategory, saveMarketCollection, saveMarketDelivery,
   saveMarketProduct, saveMarketSupplier, confirmMarketPrice, saveMarketBatch, updateMarketBatchStatus,
   updateMarketOrderStatus, uploadProductImage, uploadChatGptDraftImages,
-  type MarketBatchStatus, type MarketCategoryDto, type MarketCollectionDto, type MarketDeliveryStatus,
-  type MarketChatGptProductDraftDto, type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductDto, type MarketProductPayload,
+  type MarketBatchDto, type MarketBatchStatus, type MarketCategoryDto,
+  type MarketCollectionDto, type MarketDeliveryStatus, type MarketChatGptProductDraftDto,
+  type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductDto, type MarketProductPayload,
   type MarketSupplierDto,
 } from '../../lib/admin/market-api';
 
@@ -1622,9 +1624,7 @@ function OrderRow({ order: o, busy, onStatusChange }: {
 
 /* --------------------------- Détail commande ------------------------------- */
 
-const BATCH_STATUS_LABELS: Record<MarketBatchStatus, string> = {
-  PLANNED: 'Planifié', ORDERED: 'Commandé', SHIPPED: 'Expédié', RECEIVED: 'Reçu', CANCELLED: 'Annulé',
-};
+const BATCH_STATUS_LABELS: Record<MarketBatchStatus, string> = MARKET_BATCH_LABELS;
 const DELIVERY_STATUS_LABELS: Record<MarketDeliveryStatus, string> = {
   PENDING: 'À planifier', SCHEDULED: 'Planifiée', IN_TRANSIT: 'En cours', DELIVERED: 'Livrée', FAILED: 'Échec',
 };
@@ -1933,6 +1933,226 @@ function DeliveryPanel({ order, onAct }: { order: MarketOrderDetailDto; onAct: (
 
 /* ---------------------------- Approvisionnements --------------------------- */
 
+const MARKET_BATCH_EXPENSE_CATEGORIES = [
+  ['FREIGHT', 'Transport international'],
+  ['INSURANCE', 'Assurance'],
+  ['CUSTOMS', 'Droits et taxes'],
+  ['CLEARANCE', 'Dédouanement'],
+  ['LOCAL_TRANSPORT', 'Transport local'],
+  ['PACKAGING', 'Manutention / emballage'],
+  ['OTHER', 'Autres frais'],
+] as const;
+
+const MARKET_ALLOCATION_METHOD_LABELS = {
+  VALUE: 'Proportion du prix de vente',
+  QUANTITY: 'Proportion des quantités',
+  FLAT: 'Parts égales par article',
+} as const;
+
+function MarketBatchDetails({ batch }: { batch: MarketBatchDto }) {
+  const { data, loading, loadError, reload } = useAsync(() => fetchMarketBatchAllocation(batch.id), [batch.id]);
+  const { run, banner } = useActionBanner();
+  const [form, setForm] = useState({
+    label: 'Transport international',
+    category: 'FREIGHT' as 'FREIGHT' | 'INSURANCE' | 'CUSTOMS' | 'CLEARANCE' | 'LOCAL_TRANSPORT' | 'PACKAGING' | 'OTHER',
+    amount: '',
+    allocationMethod: 'VALUE' as 'VALUE' | 'QUANTITY' | 'FLAT',
+    note: '',
+  });
+  const [pending, setPending] = useState(false);
+
+  const saveExpense = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const amount = Number(form.amount);
+    if (!Number.isInteger(amount) || amount <= 0) return;
+    setPending(true);
+    const saved = await run(
+      () => saveMarketExpense({
+        batchId: batch.id,
+        label: form.label.trim(),
+        category: form.category,
+        amount,
+        allocationMethod: form.allocationMethod,
+        note: form.note.trim() || undefined,
+      }),
+      'Dépense enregistrée dans ce lot.',
+    );
+    if (saved) {
+      setForm({ label: '', category: 'FREIGHT', amount: '', allocationMethod: 'VALUE', note: '' });
+      reload();
+    }
+    setPending(false);
+  };
+
+  const removeExpense = async (expenseId: string) => {
+    const removed = await run(() => deleteMarketExpense(expenseId), 'Dépense supprimée.');
+    if (removed) reload();
+  };
+
+  const applyAllocation = async () => {
+    if (!data || data.applied || !canApply) return;
+    if (typeof window !== 'undefined' && !window.confirm(
+      'Appliquer maintenant les frais de ce lot aux coûts réels des articles ? Cette opération est volontairement unique et verrouillera les articles et les frais du lot.',
+    )) return;
+    const applied = await run(() => applyMarketBatchAllocation(batch.id), 'Frais répartis une seule fois dans les coûts de revient.');
+    if (applied) reload();
+  };
+
+  const canApply = Boolean(
+    data && !data.applied && data.items.length > 0 && data.expensesTotal > 0 &&
+    data.items.every((item) => item.unitCostReal != null),
+  );
+
+  return (
+    <section className="rounded-2xl border border-brand-border bg-brand-surface p-4 sm:p-5 space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-brand-accent">Détail de l'approvisionnement</p>
+          <h3 className="font-heading text-lg font-extrabold text-brand-text">{batch.reference}</h3>
+          <p className="text-xs text-brand-text-muted mt-1">Les coûts fournisseur restent internes. La ventilation devient définitive après validation.</p>
+        </div>
+        <span className={'inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-bold ' + (data?.applied ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-brand-border bg-white text-brand-text-muted')}>
+          {data?.applied ? 'Coûts répartis et verrouillés' : 'Ventilation à préparer'}
+        </span>
+      </div>
+
+      {banner}
+
+      {loading ? (
+        <div className="py-8 text-center text-sm text-brand-text-muted">Chargement des coûts du lot…</div>
+      ) : loadError || !data ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {loadError || 'La projection des coûts est indisponible.'}
+          <Button size="sm" variant="outline" className="ml-3" onClick={reload}>Réessayer</Button>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl bg-white border border-brand-border p-3">
+              <p className="text-[10px] uppercase tracking-wider font-bold text-brand-text-muted">Articles</p>
+              <p className="font-heading text-xl font-extrabold">{data.items.length}</p>
+            </div>
+            <div className="rounded-xl bg-white border border-brand-border p-3">
+              <p className="text-[10px] uppercase tracking-wider font-bold text-brand-text-muted">Frais du lot</p>
+              <p className="font-heading text-xl font-extrabold">{formatPriceFCFA(data.expensesTotal)}</p>
+            </div>
+            <div className="rounded-xl bg-white border border-brand-border p-3 col-span-2 sm:col-span-1">
+              <p className="text-[10px] uppercase tracking-wider font-bold text-brand-text-muted">Étape actuelle</p>
+              <p className="font-heading text-base font-extrabold">{BATCH_STATUS_LABELS[batch.status]}</p>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="font-bold text-sm">Dépenses d'importation et de distribution</h4>
+              <span className="text-xs text-brand-text-muted">{data.expenses.length} ligne(s)</span>
+            </div>
+            {!data.applied && (
+              <form onSubmit={saveExpense} className="rounded-xl border border-brand-border bg-white p-3 sm:p-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <Field label="Nature de la dépense" htmlFor="batch-expense-label" required>
+                  <Input id="batch-expense-label" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} maxLength={120} required />
+                </Field>
+                <Field label="Catégorie" htmlFor="batch-expense-category">
+                  <Select id="batch-expense-category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as typeof form.category })}>
+                    {MARKET_BATCH_EXPENSE_CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Montant réel (FCFA)" htmlFor="batch-expense-amount" required>
+                  <Input id="batch-expense-amount" type="number" min={1} step={1} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
+                </Field>
+                <Field label="Méthode de répartition" htmlFor="batch-expense-allocation">
+                  <Select id="batch-expense-allocation" value={form.allocationMethod} onChange={(e) => setForm({ ...form, allocationMethod: e.target.value as typeof form.allocationMethod })}>
+                    {Object.entries(MARKET_ALLOCATION_METHOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Précision (facultatif)" htmlFor="batch-expense-note">
+                  <Input id="batch-expense-note" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} maxLength={500} placeholder="Facture, trajet, référence…" />
+                </Field>
+                <div className="flex items-end">
+                  <Button type="submit" size="sm" disabled={pending || form.label.trim().length < 2 || !Number.isInteger(Number(form.amount)) || Number(form.amount) <= 0}>
+                    {pending ? 'Enregistrement…' : 'Ajouter la dépense'}
+                  </Button>
+                </div>
+              </form>
+            )}
+            {data.expenses.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-brand-border bg-white p-4 text-sm text-brand-text-muted">Aucune dépense enregistrée pour ce lot.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-brand-border bg-white">
+                <table className="w-full text-sm">
+                  <thead><tr className="border-b border-brand-border text-left text-[10px] uppercase tracking-wider text-brand-text-muted">
+                    <th className="px-3 py-2">Dépense</th><th className="px-3 py-2">Répartition</th><th className="px-3 py-2 text-right">Montant</th>{!data.applied && <th className="px-3 py-2 text-right">Action</th>}
+                  </tr></thead>
+                  <tbody className="divide-y divide-brand-border">
+                    {data.expenses.map((expense) => (
+                      <tr key={expense.id}>
+                        <td className="px-3 py-2">
+                          <p className="font-semibold">{expense.label}</p>
+                          <p className="text-xs text-brand-text-muted">{expense.categoryLabel}</p>
+                        </td>
+                        <td className="px-3 py-2 text-xs text-brand-text-muted">{MARKET_ALLOCATION_METHOD_LABELS[expense.allocationMethod]}</td>
+                        <td className="px-3 py-2 text-right font-semibold whitespace-nowrap">{formatPriceFCFA(expense.amount)}</td>
+                        {!data.applied && <td className="px-3 py-2 text-right">
+                          <button type="button" className="text-xs font-bold text-red-700 hover:underline" onClick={() => void removeExpense(expense.id)}>Supprimer</button>
+                        </td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-bold text-sm">Coût de revient par article</h4>
+              <span className="text-xs text-brand-text-muted">Répartition calculée à partir des frais réels</span>
+            </div>
+            {data.items.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-brand-border bg-white p-4 text-sm text-brand-text-muted">Aucun article de commande n'est encore affecté à ce lot. Affectez les articles depuis leur fiche de commande.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-brand-border bg-white">
+                <table className="w-full text-sm">
+                  <thead><tr className="border-b border-brand-border text-left text-[10px] uppercase tracking-wider text-brand-text-muted">
+                    <th className="px-3 py-2">Article / commande</th><th className="px-3 py-2 text-right">Coût unitaire actuel</th><th className="px-3 py-2 text-right">Part des frais</th><th className="px-3 py-2 text-right">Coût rendu estimé</th>
+                  </tr></thead>
+                  <tbody className="divide-y divide-brand-border">
+                    {data.items.map((item) => (
+                      <tr key={item.itemId}>
+                        <td className="px-3 py-3">
+                          <p className="font-semibold">{item.productName} <span className="text-xs text-brand-text-muted">×{item.quantity}</span></p>
+                          <p className="text-xs text-brand-text-muted">{item.orderNumber}{item.variantLabel ? ' · ' + item.variantLabel : ''}</p>
+                        </td>
+                        <td className="px-3 py-3 text-right whitespace-nowrap">{item.unitCostReal == null ? <span className="text-amber-700 font-semibold">À saisir</span> : formatPriceFCFA(item.unitCostReal)}</td>
+                        <td className="px-3 py-3 text-right whitespace-nowrap">{formatPriceFCFA(item.expenseSharePerUnit)}</td>
+                        <td className="px-3 py-3 text-right font-bold whitespace-nowrap">{formatPriceFCFA(item.suggestedLandedUnitCost)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {!data.applied && data.items.some((item) => item.unitCostReal == null) && (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Saisissez le coût fournisseur unitaire de chaque article depuis sa fiche de commande avant d'appliquer la ventilation.</p>
+            )}
+            {data.applied ? (
+              <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">La ventilation a déjà été appliquée. Les articles et dépenses de ce lot sont verrouillés pour éviter tout double comptage.</p>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-bg border border-brand-border p-3">
+                <div>
+                  <p className="text-sm font-bold">Application définitive</p>
+                  <p className="text-xs text-brand-text-muted">Cette action ajoute la part des frais au coût unitaire fournisseur et devient non répétable.</p>
+                </div>
+                <Button size="sm" disabled={!canApply} onClick={() => void applyAllocation()}>Appliquer la ventilation</Button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function AdminMarketBatches() {
   const { data, loading, loadError, reload } = useAsync(fetchMarketBatches, []);
   const { data: suppliers } = useAsync(async () => (await fetchMarketCatalogAdmin()).suppliers, []);
@@ -1941,11 +2161,13 @@ export function AdminMarketBatches() {
   const [supplierId, setSupplierId] = useState('');
   const [totalCost, setTotalCost] = useState('');
   const [note, setNote] = useState('');
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
 
   if (loading) return <Loading />;
   if (loadError || !data) return <LoadError message={loadError ?? 'Données indisponibles.'} retry={reload} />;
 
   const act = async (action: () => Promise<unknown>, success: string) => { const ok = await run(action, success); if (ok) reload(); return ok; };
+  const selectedBatch = data.find((batch) => batch.id === selectedBatchId) ?? null;
 
   return (
     <div className="space-y-6">
@@ -1966,8 +2188,10 @@ export function AdminMarketBatches() {
             {(suppliers ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
         </Field>
-        <Field label="Coût total du lot (F)" htmlFor="b-cost" hint="Achat + transport + douane"><Input id="b-cost" type="number" min={0} value={totalCost} onChange={(e) => setTotalCost(e.target.value)} /></Field>
-        <Field label="Note (interne)" htmlFor="b-note"><Input id="b-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} /></Field>
+        <Field label="Budget prévisionnel du lot (FCFA)" htmlFor="b-cost" hint="Estimation uniquement. Les dépenses réelles sont saisies ci-dessous pour leur ventilation.">
+          <Input id="b-cost" type="number" min={0} value={totalCost} onChange={(e) => setTotalCost(e.target.value)} />
+        </Field>
+        <Field label="Note interne" htmlFor="b-note"><Input id="b-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Origine, référence transporteur, période…" /></Field>
         <div className="sm:col-span-2"><Button type="submit" disabled={reference.trim().length < 2}><Plus className="w-4 h-4 mr-2" />Créer le lot</Button></div>
       </form>
 
@@ -1980,30 +2204,43 @@ export function AdminMarketBatches() {
               <tr className="text-left text-xs uppercase tracking-wider text-brand-text-muted border-b border-brand-border">
                 <th className="px-4 py-3">Lot</th>
                 <th className="px-4 py-3">Fournisseur</th>
-                <th className="px-4 py-3">Statut</th>
+                <th className="px-4 py-3">Étape import</th>
                 <th className="px-4 py-3 text-right">Articles</th>
-                <th className="px-4 py-3 text-right">Coût</th>
-                <th className="px-4 py-3 text-right">Faire avancer</th>
+                <th className="px-4 py-3 text-right">Budget prévu</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-border">
-              {data.map((b) => {
-                const flow: MarketBatchStatus[] = ['PLANNED', 'ORDERED', 'SHIPPED', 'RECEIVED'];
-                const idx = flow.indexOf(b.status);
-                const next = idx >= 0 && idx < flow.length - 1 ? flow[idx + 1] : null;
+              {data.map((batch) => {
+                const transitions = MARKET_BATCH_TRANSITIONS[batch.status] ?? [];
+                const selected = selectedBatchId === batch.id;
                 return (
-                  <tr key={b.id}>
+                  <tr key={batch.id} className={selected ? 'bg-brand-bg/70' : ''}>
                     <td className="px-4 py-3">
-                      <p className="font-mono font-bold text-xs">{b.reference}</p>
-                      <p className="text-xs text-brand-text-muted">{dateFr(b.createdAt)}{b.receivedAt ? ` · reçu le ${dateFr(b.receivedAt)}` : ''}</p>
+                      <p className="font-mono font-bold text-xs">{batch.reference}</p>
+                      <p className="text-xs text-brand-text-muted">{dateFr(batch.createdAt)}{batch.receivedAt ? ' · reçu le ' + dateFr(batch.receivedAt) : ''}</p>
                     </td>
-                    <td className="px-4 py-3">{b.supplierName ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="text-[11px] font-bold px-2 py-0.5 rounded-full border bg-brand-bg border-brand-border">{BATCH_STATUS_LABELS[b.status]}</span></td>
-                    <td className="px-4 py-3 text-right">{b.itemCount}</td>
-                    <td className="px-4 py-3 text-right font-semibold">{b.totalCost > 0 ? formatPriceFCFA(b.totalCost) : '—'}</td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {next && <button type="button" className="px-3 py-1.5 rounded-lg bg-brand-text text-white text-xs font-bold" onClick={() => void act(() => updateMarketBatchStatus(b.id, next), `Lot ${b.reference} : ${BATCH_STATUS_LABELS[next]}.`)}>{BATCH_STATUS_LABELS[next]} →</button>}
-                      {b.status === 'PLANNED' && <button type="button" className="ml-2 px-2.5 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs font-bold" onClick={() => void act(() => updateMarketBatchStatus(b.id, 'CANCELLED'), 'Lot annulé.')}>Annuler</button>}
+                    <td className="px-4 py-3">{batch.supplierName ?? '—'}</td>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex text-[11px] font-bold px-2.5 py-1 rounded-full border bg-brand-bg border-brand-border">{BATCH_STATUS_LABELS[batch.status]}</span>
+                    </td>
+                    <td className="px-4 py-3 text-right">{batch.itemCount}</td>
+                    <td className="px-4 py-3 text-right font-semibold">{batch.totalCost > 0 ? formatPriceFCFA(batch.totalCost) : '—'}</td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setSelectedBatchId(selected ? null : batch.id)}>
+                          {selected ? 'Fermer' : 'Gérer le lot'}
+                        </Button>
+                        {transitions.length > 0 && (
+                          <Select aria-label={'Faire avancer le lot ' + batch.reference} value="" onChange={(e) => {
+                            const next = e.target.value as MarketBatchStatus;
+                            if (next) void act(() => updateMarketBatchStatus(batch.id, next), 'Lot ' + batch.reference + ' : ' + BATCH_STATUS_LABELS[next] + '.');
+                          }}>
+                            <option value="">Faire avancer…</option>
+                            {transitions.map((next) => <option key={next} value={next}>{BATCH_STATUS_LABELS[next]}</option>)}
+                          </Select>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -2012,6 +2249,8 @@ export function AdminMarketBatches() {
           </table>
         </div>
       )}
+
+      {selectedBatch && <MarketBatchDetails key={selectedBatch.id} batch={selectedBatch} />}
     </div>
   );
 }
