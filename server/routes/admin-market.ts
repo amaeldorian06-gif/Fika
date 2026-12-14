@@ -979,6 +979,9 @@ export async function applyMarketBatchAllocation(batchId: string, adminId: strin
   return serialTransaction(async tx => {
     const batch = await tx.marketProcurementBatch.findUnique({ where: { id: batchId } });
     if (!batch) return fail(404, 'Lot introuvable.');
+    if (batch.status !== 'RECEIVED' && batch.status !== 'INSPECTED') {
+      return fail(409, 'La ventilation finale attend la réception du lot et la confirmation des frais réels de transport et de douane.');
+    }
     const items = await tx.marketOrderItem.findMany({
       where: { procurementBatchId: batchId },
       include: { order: { select: { orderNumber: true, status: true } } },
