@@ -19,7 +19,7 @@ import {
   reviewMarketPayment, saveMarketCategory, saveMarketCollection, saveMarketDelivery,
   saveMarketProduct, saveMarketSupplier, confirmMarketPrice, saveMarketBatch, updateMarketBatchStatus,
   updateMarketOrderStatus, uploadProductImage, uploadChatGptDraftImages,
-  type MarketBatchAllocationDto, type MarketBatchDto, type MarketBatchStatus, type MarketCategoryDto,
+  type MarketBatchDto, type MarketBatchStatus, type MarketCategoryDto,
   type MarketCollectionDto, type MarketDeliveryStatus, type MarketChatGptProductDraftDto,
   type MarketOrderDetailDto, type MarketOrderSummaryDto, type MarketProductDto, type MarketProductPayload,
   type MarketSupplierDto,
