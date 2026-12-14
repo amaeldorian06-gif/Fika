@@ -822,6 +822,25 @@ export async function updateMarketBatchStatus(body: unknown): Promise<R> {
   return ok();
 }
 
+/** Une ventilation déjà appliquée doit verrouiller le lot : les coûts ne doivent jamais être ajoutés deux fois. */
+async function hasBatchAllocationBeenApplied(batchId: string): Promise<boolean> {
+  const rows = await prisma.marketOrderItem.findMany({
+    where: { procurementBatchId: batchId },
+    select: { orderId: true },
+  });
+  const orderIds = [...new Set(rows.map((row) => row.orderId))];
+  if (orderIds.length === 0) return false;
+  const marker = '[FIKA_BATCH_ALLOCATION:' + batchId + ']';
+  const legacyMarker = 'Dépenses du lot allouées (+coût rendu réel par article).';
+  return Boolean(await prisma.marketOrderEvent.findFirst({
+    where: {
+      orderId: { in: orderIds },
+      OR: [{ note: { contains: marker } }, { note: { contains: legacyMarker } }],
+    },
+    select: { id: true },
+  }));
+}
+
 /** Affecte des articles de commande à un lot et enregistre le coût fournisseur unitaire. */
 const assignSchema = z.object({
   itemId: z.string().min(1),
@@ -838,6 +857,12 @@ export async function assignMarketItem(body: unknown): Promise<R> {
   if (d.batchId) {
     const batch = await prisma.marketProcurementBatch.findUnique({ where: { id: d.batchId } });
     if (!batch) return fail(400, 'Lot introuvable.');
+  }
+  const affectedBatchIds = [...new Set([item.procurementBatchId, d.batchId].filter((id): id is string => Boolean(id)))];
+  for (const batchId of affectedBatchIds) {
+    if (await hasBatchAllocationBeenApplied(batchId)) {
+      return fail(409, 'Ce lot a déjà reçu sa ventilation de frais. Son contenu et ses coûts sont verrouillés pour éviter un double calcul.');
+    }
   }
   await prisma.marketOrderItem.update({
     where: { id: d.itemId },
@@ -868,6 +893,9 @@ export async function saveMarketExpense(body: unknown, adminId: string): Promise
   if (d.batchId) {
     const batch = await prisma.marketProcurementBatch.findUnique({ where: { id: d.batchId } });
     if (!batch) return fail(404, 'Lot introuvable.');
+    if (await hasBatchAllocationBeenApplied(d.batchId)) {
+      return fail(409, 'La ventilation de ce lot est déjà appliquée. Les frais ne peuvent plus être modifiés.');
+    }
   }
   if (d.orderId) {
     const order = await prisma.marketOrder.findUnique({ where: { id: d.orderId } });
@@ -890,6 +918,9 @@ export async function deleteMarketExpense(body: unknown): Promise<R> {
   if (!parsed.success) return fail(400, 'Requête invalide.');
   const expense = await prisma.marketExpense.findUnique({ where: { id: parsed.data.expenseId } });
   if (!expense) return fail(404, 'Dépense introuvable.');
+  if (expense.batchId && await hasBatchAllocationBeenApplied(expense.batchId)) {
+    return fail(409, 'La ventilation de ce lot est déjà appliquée. Les frais ne peuvent plus être supprimés.');
+  }
   await prisma.marketExpense.delete({ where: { id: expense.id } });
   return ok();
 }
@@ -918,17 +949,21 @@ async function computeBatchAllocation(batchId: string) {
     items.map((i) => ({ itemId: i.itemId, quantity: i.quantity, value: i.value })),
   );
   const expensesTotal = expenses.reduce((s, e) => s + e.amount, 0);
+  const applied = await hasBatchAllocationBeenApplied(batchId);
   return {
     batch: { id: batch.id, reference: batch.reference, status: batch.status, statusLabel: MARKET_BATCH_LABELS[batch.status as MarketBatchStatusV2] ?? batch.status },
     expenses: expenses.map((e) => ({ id: e.id, label: e.label, category: e.category, categoryLabel: MARKET_EXPENSE_LABELS[e.category] ?? e.category, amount: e.amount, allocationMethod: e.allocationMethod })),
     expensesTotal,
+    applied,
     items: items.map((i) => {
       const share = shares.get(i.itemId) ?? 0;
       return {
         ...i,
         expenseShare: share,
         expenseSharePerUnit: i.quantity > 0 ? Math.round(share / i.quantity) : 0,
-        suggestedLandedUnitCost: (i.unitCostReal ?? 0) + (i.quantity > 0 ? Math.round(share / i.quantity) : 0),
+        suggestedLandedUnitCost: applied
+          ? (i.unitCostReal ?? 0)
+          : (i.unitCostReal ?? 0) + (i.quantity > 0 ? Math.round(share / i.quantity) : 0),
       };
     }),
   };
@@ -939,31 +974,58 @@ export async function getMarketBatchAllocation(batchId: string): Promise<unknown
   return computeBatchAllocation(batchId);
 }
 
-/** Applique l'allocation : ajoute la quote-part de dépenses au coût rendu réel de chaque article. */
+/** Applique une seule fois les frais partagés au coût fournisseur unitaire de chaque article. */
 export async function applyMarketBatchAllocation(batchId: string, adminId: string): Promise<R> {
-  const allocation = await computeBatchAllocation(batchId);
-  if (!allocation) return fail(404, 'Lot introuvable.');
-  const { items, expensesTotal } = allocation as { items: { itemId: string; orderNumber: string; expenseSharePerUnit: number; unitCostReal: number | null; quantity: number }[]; expensesTotal: number };
-  if (items.length === 0) return fail(409, 'Aucun article affecté à ce lot.');
-  if (expensesTotal === 0) return fail(409, 'Aucune dépense à allouer sur ce lot.');
   return serialTransaction(async tx => {
+    const batch = await tx.marketProcurementBatch.findUnique({ where: { id: batchId } });
+    if (!batch) return fail(404, 'Lot introuvable.');
+    const items = await tx.marketOrderItem.findMany({
+      where: { procurementBatchId: batchId },
+      include: { order: { select: { orderNumber: true, status: true } } },
+    });
+    if (items.length === 0) return fail(409, 'Aucun article affecté à ce lot.');
+    if (items.some((item) => item.unitCostReal == null)) {
+      return fail(409, 'Saisissez d’abord le coût fournisseur réel de chaque article avant de répartir les frais du lot.');
+    }
+    const expenses = await tx.marketExpense.findMany({ where: { batchId } });
+    const expensesTotal = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+    if (expensesTotal === 0) return fail(409, 'Aucune dépense à allouer sur ce lot.');
+
+    const orderIds = [...new Set(items.map((item) => item.orderId))];
+    const marker = '[FIKA_BATCH_ALLOCATION:' + batchId + ']';
+    const legacyMarker = 'Dépenses du lot allouées (+coût rendu réel par article).';
+    const alreadyApplied = await tx.marketOrderEvent.findFirst({
+      where: {
+        orderId: { in: orderIds },
+        OR: [{ note: { contains: marker } }, { note: { contains: legacyMarker } }],
+      },
+      select: { id: true },
+    });
+    if (alreadyApplied) return fail(409, 'Les frais de ce lot ont déjà été répartis. Aucune seconde application ne sera effectuée.');
+
+    const shares = allocateMarketExpenses(
+      expenses.map((expense) => ({ amount: expense.amount, allocationMethod: expense.allocationMethod as MarketAllocationMethod })),
+      items.map((item) => ({ itemId: item.id, quantity: item.quantity, value: (item.unitPrice ?? 0) * item.quantity })),
+    );
     for (const item of items) {
-      if (item.expenseSharePerUnit > 0) {
+      const share = shares.get(item.id) ?? 0;
+      const perUnit = item.quantity > 0 ? Math.round(share / item.quantity) : 0;
+      if (perUnit > 0) {
         await tx.marketOrderItem.update({
-          where: { id: item.itemId },
-          data: { unitCostReal: (item.unitCostReal ?? 0) + item.expenseSharePerUnit },
+          where: { id: item.id },
+          data: { unitCostReal: (item.unitCostReal ?? 0) + perUnit },
         });
       }
     }
-    // Journal : un événement par commande concernée.
-    const byOrder = new Set(items.map((i) => i.orderNumber));
-    for (const orderNumber of byOrder) {
-      const order = await tx.marketOrder.findUnique({ where: { orderNumber } });
+
+    const byOrder = new Set(items.map((item) => item.orderId));
+    for (const orderId of byOrder) {
+      const order = await tx.marketOrder.findUnique({ where: { id: orderId } });
       if (!order) continue;
       await tx.marketOrderEvent.create({
         data: {
           orderId: order.id, from: order.status, to: order.status, actorId: adminId,
-          note: `Dépenses du lot allouées (+coût rendu réel par article).`,
+          note: marker + ' Dépenses du lot ' + batch.reference + ' réparties une fois au coût rendu réel par article.',
         },
       });
     }
