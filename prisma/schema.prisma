@@ -848,15 +848,52 @@ model MarketCategory {
 }
 
 model MarketSupplier {
-  id        String                   @id @default(cuid())
-  name      String
-  contact   String?
-  note      String?
-  active    Boolean                  @default(true)
-  products  MarketProduct[]
-  batches   MarketProcurementBatch[]
-  createdAt DateTime                 @default(now())
-  updatedAt DateTime                 @updatedAt
+  id               String                   @id @default(cuid())
+  name             String
+  contact          String?
+  note             String?
+  active           Boolean                  @default(true)
+  products         MarketProduct[]
+  sourcingRecords  MarketProductSourcing[]
+  batches          MarketProcurementBatch[]
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+}
+
+
+// Historique interne des offres et éléments de preuve de sourcing.
+// Les champs de ce modèle ne sont jamais destinés au catalogue public.
+model MarketProductSourcing {
+  id                       String        @id @default(cuid())
+  productId                String
+  product                  MarketProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplierId               String?
+  supplier                 MarketSupplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  platform                 String        @default("ALIBABA")
+  supplierNameSnapshot     String
+  alibabaTitle             String
+  productPageUrl           String?
+  listingSourceUrl         String?
+  listingSourceType        String        @default("SEARCH_RESULTS")
+  salesDisplayed           Int?
+  salesPeriod              String?
+  minimumOrderQty          Int?
+  minimumOrderUnit         String?
+  supplierYears            Int?
+  supplierRating           Float?
+  supplierReviewCount      Int?
+  certifiedBadgeVisible    Boolean       @default(false)
+  tradeAssuranceVisible    Boolean       @default(false)
+  verifiedSupplierVisible  Boolean?
+  verificationStatus       String        @default("UNVERIFIED")
+  verificationNote         String?
+  checkedAt                DateTime?
+  createdAt                DateTime      @default(now())
+  updatedAt                DateTime      @updatedAt
+
+  @@index([productId])
+  @@index([supplierId])
+  @@index([verificationStatus, salesDisplayed(sort: Desc)], map: "MarketProductSourcing_status_sales_idx")
 }
 
 model MarketProduct {
@@ -871,6 +908,7 @@ model MarketProduct {
   subcategory         MarketCategory?       @relation("MarketProductSubcategory", fields: [subcategoryId], references: [id], onDelete: SetNull)
   supplierId          String?
   supplier            MarketSupplier?       @relation(fields: [supplierId], references: [id])
+  sourcingRecords     MarketProductSourcing[]
   description         String?               @db.Text
   shortDescription    String? // résumé carte/liste — requis pour publier (CDC §6)
   brand               String? // marque commerciale (facultatif, jamais une catégorie)
