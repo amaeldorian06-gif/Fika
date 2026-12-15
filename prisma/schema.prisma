@@ -879,6 +879,7 @@ model MarketProductSourcing {
   salesPeriod              String?
   minimumOrderQty          Int?
   minimumOrderUnit         String?
+  displayedPrice          String? // Price shown on the supplier listing, including currency and unit
   supplierYears            Int?
   supplierRating           Float?
   supplierReviewCount      Int?
