@@ -879,11 +879,11 @@ model MarketProductSourcing {
   salesPeriod              String?
   minimumOrderQty          Int?
   minimumOrderUnit         String?
-  displayedPrice          String?
-  cameroonDemandStatus    String        @default("NOT_RESEARCHED")
-  cameroonDemandEvidence  String?
-  cameroonDemandSourceUrl String?
-  cameroonDemandCheckedAt DateTime? // Price shown on the supplier listing, including currency and unit
+  displayedPrice           String?       // Price shown on the supplier listing, including currency and unit
+  cameroonDemandStatus     String        @default("NOT_RESEARCHED")
+  cameroonDemandEvidence   String?
+  cameroonDemandSourceUrl  String?
+  cameroonDemandCheckedAt  DateTime?
   supplierYears            Int?
   supplierRating           Float?
   supplierReviewCount      Int?
