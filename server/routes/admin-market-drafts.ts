@@ -130,10 +130,10 @@ export async function listChatGptMarketDrafts(): Promise<RouteResult> {
 
     const enrich = (draft: MarketChatGptProductDraft) => {
       const root = categories.find((category) => category.slug === draft.categorySlug
-        && category.parentId === null && category.active && !category.archived);
+        && category.parentId === null && !category.archived);
       const subcategory = root && draft.subcategorySlug
         ? categories.find((category) => category.slug === draft.subcategorySlug
-          && category.parentId === root.id && category.active && !category.archived)
+          && category.parentId === root.id && !category.archived)
         : undefined;
       const existing = importedByReference.get(draft.reference);
       return {
@@ -301,6 +301,171 @@ export async function restoreChatGptMarketDraft(body: unknown): Promise<RouteRes
   }
 }
 
+/**
+ * Transfert en masse de la file ChatGPT vers le catalogue comme brouillons masqués.
+ * Les catégories existantes et non archivées sont acceptées même si elles ne sont
+ * pas encore visibles dans la boutique. Aucune fiche ni catégorie n'est publiée.
+ * Les erreurs individuelles laissent la proposition dans la file pour reprise.
+ */
+export async function importAllChatGptMarketDrafts(): Promise<RouteResult> {
+  try {
+    let inboxDrafts: MarketChatGptProductDraft[] = [];
+    let inboxError: string | null = null;
+    try {
+      inboxDrafts = (await readInbox()).drafts;
+    } catch (error) {
+      inboxError = error instanceof Error ? error.message : 'Le canal ChatGPT est indisponible.';
+    }
+
+    const masks = await prisma.marketProductDraftMask.findMany({ orderBy: { updatedAt: 'desc' } });
+    const activeSnapshots = new Map<string, MarketChatGptProductDraft>();
+    const maskedReferences = new Set<string>();
+    for (const item of masks) {
+      const draft = readStoredDraft(item.draft);
+      if (item.masked) maskedReferences.add(item.reference);
+      else activeSnapshots.set(item.reference, draft);
+    }
+    if (inboxError && activeSnapshots.size === 0) return fail(503, inboxError);
+
+    // Le snapshot Fika prime sur la source et reste exploitable si la ligne source
+    // a été retirée ou si le manifeste est temporairement indisponible.
+    const candidates = new Map<string, MarketChatGptProductDraft>();
+    for (const draft of inboxDrafts) {
+      candidates.set(draft.reference, activeSnapshots.get(draft.reference) ?? draft);
+    }
+    for (const [reference, draft] of activeSnapshots) {
+      if (!candidates.has(reference)) candidates.set(reference, draft);
+    }
+
+    const [categories, existingProducts] = await Promise.all([
+      prisma.marketCategory.findMany({
+        select: { id: true, slug: true, parentId: true, archived: true },
+      }),
+      candidates.size
+        ? prisma.marketProduct.findMany({
+          where: {
+            OR: [
+              { draftReference: { in: [...candidates.keys()] } },
+              { reference: { in: [...candidates.keys()] } },
+            ],
+          },
+          select: { id: true, reference: true, draftReference: true },
+        })
+        : Promise.resolve([]),
+    ]);
+
+    const alreadyImported = new Set<string>();
+    for (const product of existingProducts) {
+      if (product.draftReference) alreadyImported.add(product.draftReference);
+      if (product.reference) alreadyImported.add(product.reference);
+    }
+
+    const roots = new Map(categories
+      .filter((category) => category.parentId === null && !category.archived)
+      .map((category) => [category.slug, category]));
+    const results: Array<{ reference: string; name: string; status: 'imported' | 'already_imported' | 'skipped'; reason?: string }> = [];
+    let importedCount = 0;
+    let alreadyImportedCount = 0;
+    let skippedCount = 0;
+
+    for (const draft of candidates.values()) {
+      if (maskedReferences.has(draft.reference)) continue;
+
+      if (alreadyImported.has(draft.reference)) {
+        await prisma.marketProductDraftMask.deleteMany({ where: { reference: draft.reference } });
+        alreadyImportedCount += 1;
+        results.push({ reference: draft.reference, name: draft.name, status: 'already_imported' });
+        continue;
+      }
+
+      const category = roots.get(draft.categorySlug);
+      if (!category) {
+        skippedCount += 1;
+        results.push({
+          reference: draft.reference,
+          name: draft.name,
+          status: 'skipped',
+          reason: 'Catégorie principale absente ou archivée : la proposition reste dans la file.',
+        });
+        continue;
+      }
+
+      const subcategory = draft.subcategorySlug
+        ? categories.find((item) => item.slug === draft.subcategorySlug
+          && item.parentId === category.id && !item.archived)
+        : null;
+
+      const saved = await saveMarketProduct({
+        name: draft.name,
+        draftReference: draft.reference,
+        categoryId: category.id,
+        subcategoryId: subcategory?.id ?? null,
+        description: draft.description,
+        shortDescription: draft.shortDescription,
+        brand: draft.brand ?? null,
+        tags: draft.tags,
+        sourcingType: draft.sourcingType ?? null,
+        specs: draft.specs,
+        images: draft.images,
+        priceSale: draft.suggestedPrice ?? 0,
+        supplierPrice: 0,
+        estimatedLandedCost: 0,
+        delayLabel: normalizeDeliveryLabel(draft.delayLabel),
+        availability: draft.availability,
+        active: false,
+        archived: false,
+        popular: false,
+      });
+
+      if (saved.status !== 200) {
+        skippedCount += 1;
+        const body = saved.body as { message?: string };
+        results.push({
+          reference: draft.reference,
+          name: draft.name,
+          status: 'skipped',
+          reason: body.message ?? 'La création du brouillon a été refusée.',
+        });
+        continue;
+      }
+
+      const created = await prisma.marketProduct.findUnique({
+        where: { draftReference: draft.reference },
+        select: { id: true, reference: true },
+      });
+      if (!created) {
+        skippedCount += 1;
+        results.push({
+          reference: draft.reference,
+          name: draft.name,
+          status: 'skipped',
+          reason: 'Le produit créé n’a pas pu être confirmé en base.',
+        });
+        continue;
+      }
+
+      await prisma.marketProductDraftMask.deleteMany({ where: { reference: draft.reference } });
+      importedCount += 1;
+      results.push({ reference: draft.reference, name: draft.name, status: 'imported' });
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        importedCount,
+        alreadyImportedCount,
+        skippedCount,
+        totalConsidered: results.length,
+        results,
+        ...(inboxError ? { warning: inboxError } : {}),
+      },
+    };
+  } catch (error) {
+    return fail(503, error instanceof Error ? error.message : 'Impossible de transférer la file ChatGPT vers les brouillons.');
+  }
+}
+
 export async function importChatGptMarketDraft(body: unknown): Promise<RouteResult> {
   const parsed = importSchema.safeParse(body);
   if (!parsed.success) return fail(400, 'Identifiant de brouillon ou catégorie invalide.');
@@ -336,13 +501,13 @@ export async function importChatGptMarketDraft(body: unknown): Promise<RouteResu
     const category = parsed.data.categoryId
       ? await prisma.marketCategory.findUnique({ where: { id: parsed.data.categoryId } })
       : await prisma.marketCategory.findFirst({ where: { slug: draft.categorySlug, parentId: null } });
-    if (!category || category.parentId || !category.active || category.archived) {
-      return fail(409, 'Sélectionnez une catégorie principale active dans Fika avant de créer le brouillon.');
+    if (!category || category.parentId || category.archived) {
+      return fail(409, 'La catégorie principale correspondante est introuvable ou archivée dans Fika.');
     }
 
     const subcategory = draft.subcategorySlug
       ? await prisma.marketCategory.findFirst({
-        where: { slug: draft.subcategorySlug, parentId: category.id, active: true, archived: false },
+        where: { slug: draft.subcategorySlug, parentId: category.id, archived: false },
         select: { id: true },
       })
       : null;
