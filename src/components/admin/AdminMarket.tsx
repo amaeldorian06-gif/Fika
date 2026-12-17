@@ -742,7 +742,7 @@ function ChatGPTProductInbox({ categories, onImported }: {
   const importDraft = async (draft: MarketChatGptProductDraftDto) => {
     const categoryId = categoryOverrides[draft.id] ?? draft.categoryId ?? '';
     if (!categoryId) {
-      setNotice({ kind: 'error', text: 'Choisissez une catégorie principale active avant de créer le brouillon.' });
+      setNotice({ kind: 'error', text: 'Choisissez une catégorie principale existante et non archivée.' });
       return;
     }
     setBusyId(draft.id);
