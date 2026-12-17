@@ -186,6 +186,20 @@ export async function importMarketProductDraft(draftId: string, categoryId?: str
   return await postJson('/api/admin/market/product-drafts/import', { draftId, categoryId });
 }
 
+export interface MarketProductDraftBulkImportResult {
+  ok: true;
+  importedCount: number;
+  alreadyImportedCount: number;
+  skippedCount: number;
+  totalConsidered: number;
+  results: Array<{ reference: string; name: string; status: 'imported' | 'already_imported' | 'skipped'; reason?: string }>;
+  warning?: string;
+}
+
+export async function importAllMarketProductDrafts(): Promise<MarketProductDraftBulkImportResult> {
+  return await postJson<MarketProductDraftBulkImportResult>('/api/admin/market/product-drafts/import-all', {});
+}
+
 export async function maskMarketProductDraft(draftId: string): Promise<{ ok: true; masked: true; reference: string }> {
   return await postJson('/api/admin/market/product-drafts/mask', { draftId });
 }
