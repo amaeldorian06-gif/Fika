@@ -768,7 +768,6 @@ function ChatGPTProductInbox({ categories, onImported }: {
     setNotice(null);
     try {
       const result = await importAllMarketProductDrafts();
-      const moved = result.importedCount + result.alreadyImportedCount;
       setNotice({
         kind: result.skippedCount > 0 || !!result.warning ? 'error' : 'success',
         text: `${result.importedCount} produit(s) ajouté(s) aux brouillons, ${result.alreadyImportedCount} déjà présent(s), ${result.skippedCount} proposition(s) à corriger.`,
@@ -837,11 +836,11 @@ function ChatGPTProductInbox({ categories, onImported }: {
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent"><Inbox className="h-4 w-4" aria-hidden="true" /></span>
           <span className="min-w-0">
             <span className="block text-sm font-extrabold text-slate-900">File d’attente ChatGPT</span>
-            <span className="block text-xs text-brand-text-muted">${waitingCount} proposition(s) à transférer · ${maskedCount} masquée(s)</span>
+            <span className="block text-xs text-brand-text-muted">{waitingCount} proposition(s) à transférer · {maskedCount} masquée(s)</span>
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
-          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">${waitingCount} en attente</span>
+          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{waitingCount} en attente</span>
           <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
         </span>
       </summary>
@@ -1104,9 +1103,7 @@ export function AdminMarketCatalog() {
     <div className="space-y-8">
       {banner}
 
-      {/* Catégories */}
-      <section>
-        <div className="flex items      {/* Produits */}
+      {/* Produits */}
       <section aria-labelledby="market-admin-products" className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -1302,7 +1299,7 @@ export function AdminMarketCatalog() {
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
           <span className="text-sm font-extrabold text-slate-800">Catégories</span>
           <span className="flex items-center gap-2">
-            <span className="rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-bold text-brand-text-muted"> ${categories.length}</span>
+            <span className="rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-bold text-brand-text-muted">{categories.length}</span>
             <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
           </span>
         </summary>
@@ -1370,7 +1367,7 @@ export function AdminMarketCatalog() {
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
           <span className="text-sm font-extrabold text-slate-800">Fournisseurs</span>
           <span className="flex items-center gap-2">
-            <span className="rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-bold text-brand-text-muted"> ${suppliers.length}</span>
+            <span className="rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-bold text-brand-text-muted">{suppliers.length}</span>
             <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
           </span>
         </summary>
@@ -1408,7 +1405,7 @@ export function AdminMarketCatalog() {
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
           <span className="text-sm font-extrabold text-slate-800">Collections</span>
           <span className="flex items-center gap-2">
-            <span className="rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-bold text-brand-text-muted"> ${(collections ?? []).length}</span>
+            <span className="rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-bold text-brand-text-muted">{(collections ?? []).length}</span>
             <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
           </span>
         </summary>
@@ -1459,7 +1456,9 @@ export function AdminMarketCatalog() {
         </div>
       </details>
 
-editing}
+      {dialog === 'product' && (
+        <ProductDialog
+          product={editing}
           categories={categories.filter((c) => !c.archived || editing?.categoryId === c.id || editing?.subcategoryId === c.id)}
           suppliers={suppliers}
           onSaved={() => { setDialog(null); reload(); }}
