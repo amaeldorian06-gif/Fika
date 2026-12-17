@@ -23,6 +23,7 @@ vi.mock('./files', () => ({ uploadRemoteProductImage: vi.fn() }));
 import { saveMarketProduct } from './admin-market';
 import { uploadRemoteProductImage } from './files';
 import {
+  importAllChatGptMarketDrafts,
   importChatGptMarketDraft,
   listChatGptMarketDrafts,
   maskChatGptMarketDraft,
@@ -173,6 +174,54 @@ describe('file produit ChatGPT — actions réversibles', () => {
         }),
       }),
     }));
+  });
+
+  it('transfère toutes les propositions vers les brouillons même si les catégories sont masquées', async () => {
+    db.marketProductDraftMask.findMany.mockResolvedValue([]);
+    db.marketCategory.findMany.mockResolvedValue([{
+      id: 'category-1', slug: 'beaute-soins', parentId: null, active: false, archived: false,
+    }]);
+    db.marketProduct.findMany.mockResolvedValue([]);
+    vi.mocked(saveMarketProduct).mockResolvedValue({
+      status: 200, body: { ok: true, reference: 'SER-COR-ECL' },
+    } as never);
+    db.marketProduct.findUnique.mockResolvedValue({
+      id: 'product-1', reference: 'SER-COR-ECL',
+    });
+
+    const result = await importAllChatGptMarketDrafts();
+
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({
+      ok: true, importedCount: 1, alreadyImportedCount: 0, skippedCount: 0, totalConsidered: 1,
+    });
+    expect(vi.mocked(saveMarketProduct)).toHaveBeenCalledWith(expect.objectContaining({
+      categoryId: 'category-1',
+      active: false,
+      archived: false,
+      popular: false,
+      priceSale: 12000,
+      supplierPrice: 0,
+      estimatedLandedCost: 0,
+    }));
+    expect(db.marketProductDraftMask.deleteMany).toHaveBeenCalledWith({
+      where: { reference: draft.reference },
+    });
+  });
+
+  it('laisse une proposition dans la file si sa catégorie est absente ou archivée', async () => {
+    db.marketProductDraftMask.findMany.mockResolvedValue([]);
+    db.marketCategory.findMany.mockResolvedValue([]);
+    db.marketProduct.findMany.mockResolvedValue([]);
+
+    const result = await importAllChatGptMarketDrafts();
+
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({
+      ok: true, importedCount: 0, alreadyImportedCount: 0, skippedCount: 1, totalConsidered: 1,
+    });
+    expect(vi.mocked(saveMarketProduct)).not.toHaveBeenCalled();
+    expect(db.marketProductDraftMask.deleteMany).not.toHaveBeenCalled();
   });
 
   it('intègre le prix proposé et normalise le délai provisoire sans inventer les coûts', async () => {
