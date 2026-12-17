@@ -12,7 +12,7 @@ import { AVAILABILITY_LABELS, MARKET_BATCH_LABELS, MARKET_BATCH_TRANSITIONS, MAR
 import { generateMarketProductReferenceBase } from '../../lib/market-product-reference';
 import {
   addMarketCollectionItem, applyMarketBatchAllocation, assignMarketItem, deleteMarketCollection, deleteMarketExpense,
-  fetchMarketBatchAllocation, fetchMarketBatches, fetchMarketProductDrafts, importMarketProductDraft,
+  fetchMarketBatchAllocation, fetchMarketBatches, fetchMarketProductDrafts, importAllMarketProductDrafts, importMarketProductDraft,
   maskMarketProductDraft, restoreMarketProductDraft, saveMarketExpense,
   fetchMarketCatalogAdmin, fetchMarketCollections, fetchMarketOrder, fetchMarketOrders,
   fetchMarketOverview, moveMarketCollectionItem, recordMarketPayment, removeMarketCollectionItem,
@@ -734,7 +734,7 @@ function ChatGPTProductInbox({ categories, onImported }: {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<'PENDING' | 'MASKED'>('PENDING');
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
-  const roots = categories.filter((category) => !category.parentId && category.active && !category.archived);
+  const roots = categories.filter((category) => !category.parentId && !category.archived);
   const drafts = tab === 'PENDING' ? (data?.drafts ?? []) : (data?.maskedDrafts ?? []);
   const waitingCount = data?.drafts.length ?? 0;
   const maskedCount = data?.maskedDrafts.length ?? 0;
@@ -757,6 +757,26 @@ function ChatGPTProductInbox({ categories, onImported }: {
       reload();
     } catch (error) {
       setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Intégration impossible.' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const importAllDrafts = async () => {
+    if (waitingCount === 0 || busyId !== null) return;
+    setBusyId('__ALL__');
+    setNotice(null);
+    try {
+      const result = await importAllMarketProductDrafts();
+      const moved = result.importedCount + result.alreadyImportedCount;
+      setNotice({
+        kind: result.skippedCount > 0 || !!result.warning ? 'error' : 'success',
+        text: `${result.importedCount} produit(s) ajouté(s) aux brouillons, ${result.alreadyImportedCount} déjà présent(s), ${result.skippedCount} proposition(s) à corriger.`,
+      });
+      onImported();
+      reload();
+    } catch (error) {
+      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Transfert groupé impossible.' });
     } finally {
       setBusyId(null);
     }
@@ -811,7 +831,21 @@ function ChatGPTProductInbox({ categories, onImported }: {
   };
 
   return (
-    <section aria-labelledby="chatgpt-product-inbox" className="space-y-4 rounded-3xl border border-brand-border bg-white p-4 shadow-sm sm:p-5">
+    <details className="group rounded-2xl border border-brand-border bg-white shadow-sm">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent"><Inbox className="h-4 w-4" aria-hidden="true" /></span>
+          <span className="min-w-0">
+            <span className="block text-sm font-extrabold text-slate-900">File d’attente ChatGPT</span>
+            <span className="block text-xs text-brand-text-muted">${waitingCount} proposition(s) à transférer · ${maskedCount} masquée(s)</span>
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">${waitingCount} en attente</span>
+          <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+        </span>
+      </summary>
+      <section aria-labelledby="chatgpt-product-inbox" className="space-y-4 border-t border-brand-border p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-accent/10 text-brand-accent">
@@ -822,7 +856,11 @@ function ChatGPTProductInbox({ categories, onImported }: {
             <p className="mt-1 text-xs text-brand-text-muted">Intégrez les propositions au catalogue ou masquez-les temporairement. Rien n’est publié automatiquement.</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" disabled={waitingCount === 0 || busyId !== null} onClick={() => void importAllDrafts()}>
+            {busyId === '__ALL__' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Inbox className="mr-1 h-4 w-4" />}
+            Transférer tout vers les brouillons
+          </Button>
           <button type="button" onClick={reload} className="rounded-xl border border-brand-border px-3 py-2 text-xs font-bold text-brand-text-muted hover:bg-brand-bg" aria-label="Actualiser la file ChatGPT">
             <RefreshCw className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />Actualiser
           </button>
@@ -969,7 +1007,7 @@ function ChatGPTProductInbox({ categories, onImported }: {
                         Catégorie Fika
                         <Select value={selectedCategory} onChange={(event) => setCategoryOverrides((current) => ({ ...current, [draft.id]: event.target.value }))} className="mt-1 h-10 bg-white">
                           <option value="">Choisir une catégorie…</option>
-                          {roots.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                          {roots.map((category) => <option key={category.id} value={category.id}>{category.name}{category.active ? '' : ' (masquée — brouillon uniquement)'}</option>)}
                         </Select>
                       </label>
                       <div className="flex items-center gap-2">
@@ -991,7 +1029,8 @@ function ChatGPTProductInbox({ categories, onImported }: {
         </div>
       )}
       <p className="text-[10px] leading-4 text-brand-text-muted">Intégrer crée un produit non publié, avec ses prix et coûts réels à zéro. Masquer conserve une copie récupérable ; Réactiver la remet dans la file. La publication reste une décision distincte.</p>
-    </section>
+      </section>
+    </details>
   );
 }
 
@@ -1065,137 +1104,9 @@ export function AdminMarketCatalog() {
     <div className="space-y-8">
       {banner}
 
-      <ChatGPTProductInbox categories={categories} onImported={reload} />
-
       {/* Catégories */}
       <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-heading font-bold text-lg">Catégories</h2>
-          <Button size="sm" variant="outline" onClick={() => { setCatForm({ id: '', name: '', slug: '', description: '', imageUrl: '', parentId: '', position: '0', active: true, archived: false }); setDialog('category'); }}><Plus className="w-4 h-4 mr-1" />Catégorie</Button>
-        </div>
-        {categories.length === 0
-          ? <p className="text-sm text-brand-text-muted bg-brand-bg rounded-2xl p-5">Aucune catégorie. Créez-en une pour pouvoir ajouter des produits.</p>
-          : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {categories.filter((c) => !c.parentId).map((c) => {
-              const activeCount = products.filter((p) => p.categoryId === c.id && p.active && !p.archived).length;
-              const subs = categories.filter((s) => s.parentId === c.id);
-              return (
-                <div key={c.id} className={`bg-white border rounded-2xl p-4 ${c.archived ? 'border-brand-border opacity-60' : 'border-brand-border'}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-bold truncate flex items-center gap-2">
-                        <Tag className="w-4 h-4 text-brand-text-muted shrink-0" aria-hidden="true" />
-                        {c.name}
-                      </p>
-                      <p className="text-xs text-brand-text-muted mt-0.5">/{c.slug}</p>
-                    </div>
-                    <button type="button" className="p-1 rounded hover:bg-brand-bg shrink-0" aria-label={`Modifier ${c.name}`}
-                      onClick={() => { setCatForm({ id: c.id, name: c.name, slug: c.slug, description: c.description ?? '', imageUrl: c.imageUrl ?? '', parentId: '', position: String(c.position), active: c.active, archived: c.archived }); setDialog('category'); }}>
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <p className="text-xs text-brand-text-muted mt-2">{activeCount} produit(s) publié(s)</p>
-                  {subs.length > 0 && (
-                    <ul className="mt-2 space-y-1">
-                      {subs.map((s) => (
-                        <li key={s.id} className="flex items-center justify-between gap-2 text-sm text-brand-text-muted">
-                          <span className="flex items-center gap-1.5 min-w-0">
-                            <ChevronDown className="w-3 h-3 shrink-0" aria-hidden="true" />
-                            <span className="truncate">{s.name}</span>
-                            <span className="text-[11px] shrink-0">({products.filter((p) => p.subcategoryId === s.id).length})</span>
-                          </span>
-                          <button type="button" className="p-1 rounded hover:bg-brand-bg shrink-0" aria-label={`Modifier ${s.name}`}
-                            onClick={() => { setCatForm({ id: s.id, name: s.name, slug: s.slug, description: s.description ?? '', imageUrl: s.imageUrl ?? '', parentId: c.id, position: String(s.position), active: s.active, archived: s.archived }); setDialog('category'); }}>
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="flex items-center gap-2 mt-3">
-                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${c.archived ? 'bg-brand-bg text-brand-text-muted border-brand-border' : c.active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                      {c.archived ? 'Archivée' : c.active ? 'Visible' : 'Masquée'}
-                    </span>
-                    {!c.archived && <Link to={`/boutique/categorie/${c.slug}`} className="text-xs font-bold text-brand-accent hover:underline">Aperçu public</Link>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>}
-      </section>
-
-      {/* Fournisseurs */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-heading font-bold text-lg">Fournisseurs</h2>
-          <Button size="sm" variant="outline" onClick={() => { setSupForm({ id: '', name: '', contact: '', note: '', active: true }); setDialog('supplier'); }}><Plus className="w-4 h-4 mr-1" />Fournisseur</Button>
-        </div>
-        {suppliers.length === 0
-          ? <p className="text-sm text-brand-text-muted bg-brand-bg rounded-2xl p-5">Aucun fournisseur enregistré.</p>
-          : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {suppliers.map((s) => (
-              <div key={s.id} className="bg-white border border-brand-border rounded-2xl p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-bold truncate">{s.name}</p>
-                    <p className="text-xs text-brand-text-muted">{s.contact ?? 'Contact non renseigné'}</p>
-                  </div>
-                  <button type="button" className="p-1 rounded hover:bg-brand-bg shrink-0" aria-label={`Modifier ${s.name}`}
-                    onClick={() => { setSupForm({ id: s.id, name: s.name, contact: s.contact ?? '', note: s.note ?? '', active: s.active }); setDialog('supplier'); }}>
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <p className="text-xs text-brand-text-muted mt-2">{products.filter((p) => p.supplierId === s.id).length} produit(s)</p>
-              </div>
-            ))}
-          </div>}
-      </section>
-
-      {/* Collections */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-heading font-bold text-lg">Collections</h2>
-          <Button size="sm" variant="outline" onClick={() => { setCollectionId('new'); }}><Plus className="w-4 h-4 mr-1" />Collection</Button>
-        </div>
-        <p className="text-xs text-brand-text-muted -mt-1 mb-3">Sélections éditoriales (ex. Sélection Fika), distinctes des catégories : un même produit peut figurer dans plusieurs collections.</p>
-        {(collections ?? []).length === 0
-          ? <p className="text-sm text-brand-text-muted bg-brand-bg rounded-2xl p-5">Aucune collection. Créez « Sélection Fika », « Nouveautés » ou « Petits prix » pour mettre en avant vos produits.</p>
-          : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {(collections ?? []).map((c) => (
-              <div key={c.id} className="bg-white border border-brand-border rounded-2xl p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-bold truncate flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-brand-text-muted shrink-0" aria-hidden="true" />
-                      {c.name}
-                    </p>
-                    <p className="text-xs text-brand-text-muted mt-0.5">{c.ruleLabel}{c.rule === 'PRICE_BELOW' && c.priceThreshold ? ` : ${formatPriceFCFA(c.priceThreshold)}` : ''}</p>
-                  </div>
-                  <div className="flex gap-1 shrink-0">
-                    <button type="button" className="p-1 rounded hover:bg-brand-bg" aria-label={`Modifier ${c.name}`} onClick={() => setCollectionId(c.id)}>
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    <button type="button" className="p-1 rounded hover:bg-red-50 text-red-700" aria-label={`Supprimer ${c.name}`}
-                      onClick={async () => {
-                        if (!window.confirm(`Supprimer la collection « ${c.name} » ? Les produits ne sont pas touchés.`)) return;
-                        if (await run(() => deleteMarketCollection(c.id), 'Collection supprimée.')) reloadCollections();
-                      }}>
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-                <p className="text-xs text-brand-text-muted mt-2">
-                  {c.rule === 'MANUAL' ? `${c.items.length} produit(s) choisi(s)` : 'Contenu calculé automatiquement'}
-                </p>
-                <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-full border mt-2 ${c.active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-brand-bg text-brand-text-muted border-brand-border'}`}>
-                  {c.active ? 'Active' : 'Inactive'}
-                </span>
-              </div>
-            ))}
-          </div>}
-      </section>
-
-      {/* Produits */}
+        <div className="flex items      {/* Produits */}
       <section aria-labelledby="market-admin-products" className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -1209,6 +1120,8 @@ export function AdminMarketCatalog() {
             </Button>
           </div>
         </div>
+
+        <ChatGPTProductInbox categories={categories} onImported={reload} />
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
           <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 sm:rounded-2xl sm:p-4">
@@ -1385,9 +1298,168 @@ export function AdminMarketCatalog() {
         )}
       </section>
 
-      {dialog === 'product' && (
-        <ProductDialog
-          product={editing}
+      <details className="group rounded-2xl border border-brand-border bg-white shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
+          <span className="text-sm font-extrabold text-slate-800">Catégories</span>
+          <span className="flex items-center gap-2">
+            <span className="rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-bold text-brand-text-muted"> ${categories.length}</span>
+            <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+          </span>
+        </summary>
+        <div className="border-t border-brand-border p-3 sm:p-4">
+      {/* Catégories */}
+      <section>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-heading font-bold text-lg">Catégories</h2>
+          <Button size="sm" variant="outline" onClick={() => { setCatForm({ id: '', name: '', slug: '', description: '', imageUrl: '', parentId: '', position: '0', active: true, archived: false }); setDialog('category'); }}><Plus className="w-4 h-4 mr-1" />Catégorie</Button>
+        </div>
+        {categories.length === 0
+          ? <p className="text-sm text-brand-text-muted bg-brand-bg rounded-2xl p-5">Aucune catégorie. Créez-en une pour pouvoir ajouter des produits.</p>
+          : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {categories.filter((c) => !c.parentId).map((c) => {
+              const activeCount = products.filter((p) => p.categoryId === c.id && p.active && !p.archived).length;
+              const subs = categories.filter((s) => s.parentId === c.id);
+              return (
+                <div key={c.id} className={`bg-white border rounded-2xl p-4 ${c.archived ? 'border-brand-border opacity-60' : 'border-brand-border'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold truncate flex items-center gap-2">
+                        <Tag className="w-4 h-4 text-brand-text-muted shrink-0" aria-hidden="true" />
+                        {c.name}
+                      </p>
+                      <p className="text-xs text-brand-text-muted mt-0.5">/{c.slug}</p>
+                    </div>
+                    <button type="button" className="p-1 rounded hover:bg-brand-bg shrink-0" aria-label={`Modifier ${c.name}`}
+                      onClick={() => { setCatForm({ id: c.id, name: c.name, slug: c.slug, description: c.description ?? '', imageUrl: c.imageUrl ?? '', parentId: '', position: String(c.position), active: c.active, archived: c.archived }); setDialog('category'); }}>
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-xs text-brand-text-muted mt-2">{activeCount} produit(s) publié(s)</p>
+                  {subs.length > 0 && (
+                    <ul className="mt-2 space-y-1">
+                      {subs.map((s) => (
+                        <li key={s.id} className="flex items-center justify-between gap-2 text-sm text-brand-text-muted">
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <ChevronDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{s.name}</span>
+                            <span className="text-[11px] shrink-0">({products.filter((p) => p.subcategoryId === s.id).length})</span>
+                          </span>
+                          <button type="button" className="p-1 rounded hover:bg-brand-bg shrink-0" aria-label={`Modifier ${s.name}`}
+                            onClick={() => { setCatForm({ id: s.id, name: s.name, slug: s.slug, description: s.description ?? '', imageUrl: s.imageUrl ?? '', parentId: c.id, position: String(s.position), active: s.active, archived: s.archived }); setDialog('category'); }}>
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="flex items-center gap-2 mt-3">
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${c.archived ? 'bg-brand-bg text-brand-text-muted border-brand-border' : c.active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                      {c.archived ? 'Archivée' : c.active ? 'Visible' : 'Masquée'}
+                    </span>
+                    {!c.archived && <Link to={`/boutique/categorie/${c.slug}`} className="text-xs font-bold text-brand-accent hover:underline">Aperçu public</Link>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>}
+      </section>
+        </div>
+      </details>
+
+      <details className="group rounded-2xl border border-brand-border bg-white shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
+          <span className="text-sm font-extrabold text-slate-800">Fournisseurs</span>
+          <span className="flex items-center gap-2">
+            <span className="rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-bold text-brand-text-muted"> ${suppliers.length}</span>
+            <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+          </span>
+        </summary>
+        <div className="border-t border-brand-border p-3 sm:p-4">
+      {/* Fournisseurs */}
+      <section>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-heading font-bold text-lg">Fournisseurs</h2>
+          <Button size="sm" variant="outline" onClick={() => { setSupForm({ id: '', name: '', contact: '', note: '', active: true }); setDialog('supplier'); }}><Plus className="w-4 h-4 mr-1" />Fournisseur</Button>
+        </div>
+        {suppliers.length === 0
+          ? <p className="text-sm text-brand-text-muted bg-brand-bg rounded-2xl p-5">Aucun fournisseur enregistré.</p>
+          : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {suppliers.map((s) => (
+              <div key={s.id} className="bg-white border border-brand-border rounded-2xl p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold truncate">{s.name}</p>
+                    <p className="text-xs text-brand-text-muted">{s.contact ?? 'Contact non renseigné'}</p>
+                  </div>
+                  <button type="button" className="p-1 rounded hover:bg-brand-bg shrink-0" aria-label={`Modifier ${s.name}`}
+                    onClick={() => { setSupForm({ id: s.id, name: s.name, contact: s.contact ?? '', note: s.note ?? '', active: s.active }); setDialog('supplier'); }}>
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <p className="text-xs text-brand-text-muted mt-2">{products.filter((p) => p.supplierId === s.id).length} produit(s)</p>
+              </div>
+            ))}
+          </div>}
+      </section>
+        </div>
+      </details>
+
+      <details className="group rounded-2xl border border-brand-border bg-white shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
+          <span className="text-sm font-extrabold text-slate-800">Collections</span>
+          <span className="flex items-center gap-2">
+            <span className="rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-bold text-brand-text-muted"> ${(collections ?? []).length}</span>
+            <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+          </span>
+        </summary>
+        <div className="border-t border-brand-border p-3 sm:p-4">
+      {/* Collections */}
+      <section>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-heading font-bold text-lg">Collections</h2>
+          <Button size="sm" variant="outline" onClick={() => { setCollectionId('new'); }}><Plus className="w-4 h-4 mr-1" />Collection</Button>
+        </div>
+        <p className="text-xs text-brand-text-muted -mt-1 mb-3">Sélections éditoriales (ex. Sélection Fika), distinctes des catégories : un même produit peut figurer dans plusieurs collections.</p>
+        {(collections ?? []).length === 0
+          ? <p className="text-sm text-brand-text-muted bg-brand-bg rounded-2xl p-5">Aucune collection. Créez « Sélection Fika », « Nouveautés » ou « Petits prix » pour mettre en avant vos produits.</p>
+          : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {(collections ?? []).map((c) => (
+              <div key={c.id} className="bg-white border border-brand-border rounded-2xl p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold truncate flex items-center gap-2">
+                      <Layers className="w-4 h-4 text-brand-text-muted shrink-0" aria-hidden="true" />
+                      {c.name}
+                    </p>
+                    <p className="text-xs text-brand-text-muted mt-0.5">{c.ruleLabel}{c.rule === 'PRICE_BELOW' && c.priceThreshold ? ` : ${formatPriceFCFA(c.priceThreshold)}` : ''}</p>
+                  </div>
+                  <div className="flex gap-1 shrink-0">
+                    <button type="button" className="p-1 rounded hover:bg-brand-bg" aria-label={`Modifier ${c.name}`} onClick={() => setCollectionId(c.id)}>
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button type="button" className="p-1 rounded hover:bg-red-50 text-red-700" aria-label={`Supprimer ${c.name}`}
+                      onClick={async () => {
+                        if (!window.confirm(`Supprimer la collection « ${c.name} » ? Les produits ne sont pas touchés.`)) return;
+                        if (await run(() => deleteMarketCollection(c.id), 'Collection supprimée.')) reloadCollections();
+                      }}>
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-brand-text-muted mt-2">
+                  {c.rule === 'MANUAL' ? `${c.items.length} produit(s) choisi(s)` : 'Contenu calculé automatiquement'}
+                </p>
+                <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-full border mt-2 ${c.active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-brand-bg text-brand-text-muted border-brand-border'}`}>
+                  {c.active ? 'Active' : 'Inactive'}
+                </span>
+              </div>
+            ))}
+          </div>}
+      </section>
+        </div>
+      </details>
+
+editing}
           categories={categories.filter((c) => !c.archived || editing?.categoryId === c.id || editing?.subcategoryId === c.id)}
           suppliers={suppliers}
           onSaved={() => { setDialog(null); reload(); }}
