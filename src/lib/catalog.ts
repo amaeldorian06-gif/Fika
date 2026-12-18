@@ -24,17 +24,52 @@ const byDisplayOrder = (a: Service, b: Service): number =>
  */
 const STORAGE_PUBLIC_BASE = 'https://kwroxvifjnunoihoadbw.supabase.co/storage/v1/object/public';
 
+/**
+ * Sélection locale restaurée dans le workspace. Les photos choisies restent
+ * ainsi disponibles sans dépendre du bucket Supabase historique. Le stockage
+ * public reste en repli pour les nouveaux visuels qui ne sont pas encore
+ * empaquetés avec le projet.
+ */
+const LOCAL_UNIVERSE_IMAGES: Record<string, string> = {
+  'maison-travaux': '/service-univers/maison-travaux.webp',
+  'reparation-maintenance': '/service-univers/reparation-maintenance.webp',
+  'auto-moto': '/service-univers/auto-moto.webp',
+  'transport-logistique': '/service-univers/transport-logistique.webp',
+  'numerique-documents': '/service-univers/numerique-documents.webp',
+};
+
+const LOCAL_SERVICE_IMAGES: Record<string, string> = {
+  'intervention-plomberie': '/service-photos/intervention-plomberie.webp',
+  'intervention-electricite': '/service-photos/intervention-electricite.webp',
+  'travaux-maconnerie': '/service-photos/travaux-maconnerie.webp',
+  'peinture-batiment': '/service-photos/peinture-batiment.webp',
+  'menuiserie-bois-alu': '/service-photos/menuiserie-bois-alu.webp',
+  'soudure-metallerie': '/service-photos/soudure-metallerie.webp',
+  'pose-carrelage': '/service-photos/pose-carrelage.webp',
+  'toiture-charpente': '/service-photos/toiture-charpente.webp',
+  'reparation-telephone': '/service-photos/reparation-telephone.webp',
+  'reparation-electromenager': '/service-photos/reparation-electromenager.webp',
+  'reparation-informatique': '/service-photos/reparation-informatique.webp',
+  'depannage-mecanique-auto': '/service-photos/depannage-mecanique-auto.webp',
+  'depannage-moto': '/service-photos/depannage-moto.webp',
+  'demenagement-local': '/service-photos/demenagement-local.webp',
+  'livraison-courses-express': '/service-photos/livraison-courses-express.webp',
+  'creation-cv-professionnel': '/service-photos/creation-cv-professionnel.webp',
+  'bureautique-impression': '/service-photos/bureautique-impression.webp',
+  'presence-digitale-pro': '/service-photos/presence-digitale-pro.webp',
+};
+
 export function universeImage(slug: string): string {
-  return `${STORAGE_PUBLIC_BASE}/service-univers/${slug}.jpg`;
+  return LOCAL_UNIVERSE_IMAGES[slug] ?? `${STORAGE_PUBLIC_BASE}/service-univers/${slug}.jpg`;
 }
 
 /**
- * Photo réelle d'un service (bucket public « service-photos », convention
- * `<slug>.jpg`). Même principe que les univers : apparaît dès l'upload,
- * sans redéploiement ; l'appelant gère le repli si elle est absente.
+ * Photo réelle d'un service : visuel local restauré si disponible, sinon
+ * stockage public (convention historique `<slug>.jpg`). L'appelant gère le
+ * repli si aucune image n'est présente.
  */
 export function serviceImage(slug: string): string {
-  return `${STORAGE_PUBLIC_BASE}/service-photos/${slug}.jpg`;
+  return LOCAL_SERVICE_IMAGES[slug] ?? `${STORAGE_PUBLIC_BASE}/service-photos/${slug}.jpg`;
 }
 
 const CATEGORY_ALIASES: Record<string, string> = {

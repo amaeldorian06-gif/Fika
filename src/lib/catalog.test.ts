@@ -1,5 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { searchServices, getServices } from './catalog';
+import { searchServices, getServices, universeImage, serviceImage } from './catalog';
+
+describe('illustrations Fika Services', () => {
+  it('sert les visuels locaux restaurés pour les cinq univers', () => {
+    expect(universeImage('maison-travaux')).toBe('/service-univers/maison-travaux.webp');
+    expect(universeImage('reparation-maintenance')).toBe('/service-univers/reparation-maintenance.webp');
+    expect(universeImage('auto-moto')).toBe('/service-univers/auto-moto.webp');
+    expect(universeImage('transport-logistique')).toBe('/service-univers/transport-logistique.webp');
+    expect(universeImage('numerique-documents')).toBe('/service-univers/numerique-documents.webp');
+  });
+
+  it('sert un visuel local pour les services actifs et garde le repli historique', () => {
+    expect(serviceImage('intervention-plomberie')).toBe('/service-photos/intervention-plomberie.webp');
+    expect(serviceImage('reparation-telephone')).toBe('/service-photos/reparation-telephone.webp');
+    expect(serviceImage('depannage-mecanique-auto')).toBe('/service-photos/depannage-mecanique-auto.webp');
+    expect(serviceImage('unknown-service')).toContain('/service-photos/unknown-service.jpg');
+  });
+});
 
 /**
  * Recherche de services — efficacité réelle sur le catalogue public actif (11
